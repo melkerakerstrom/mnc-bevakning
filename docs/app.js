@@ -1,0 +1,675 @@
+/* M.N.C. Bevakning – appen. Läser motorns krypterade data, visar köpläge och instruktioner per risknivå. */
+{
+const CFG = window.MNC_CONFIG || {};
+const PREVIEW = !!window.MNC_DATA;
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('mnc.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('mnc.' + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem('mnc.' + k); } catch {} },
+};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ok = x => x != null && isFinite(x);
+const nf = (x, d = 0) => ok(x) ? new Intl.NumberFormat('sv-SE', { minimumFractionDigits: d, maximumFractionDigits: d }).format(x) : '–';
+const noll = (x, d) => Math.abs(x * 100) < 0.5 * 10 ** -d;
+const pct = (x, d = 1, tecken = true) => !ok(x) ? '–' : noll(x, d) ? nf(0, d) + ' %' : (tecken && x > 0 ? '+' : '') + nf(x * 100, d) + ' %';
+const usd = x => ok(x) ? nf(x, 2) + ' USD' : '–';
+const kr = x => ok(x) ? nf(Math.round(x), 0) + ' kr' : '–';
+const pil = x => !ok(x) || Math.abs(x) < 0.0005 ? '' : x > 0 ? '▲ ' : '▼ ';
+const klass = x => !ok(x) || Math.abs(x) < 0.0005 ? '' : x > 0 ? 'upp' : 'ned';
+const datumText = (s, opt = { weekday: 'long', day: 'numeric', month: 'long' }) => {
+  if (!s) return '–';
+  const [y, m, d] = s.split('-').map(Number);
+  return new Intl.DateTimeFormat('sv-SE', opt).format(new Date(y, m - 1, d, 12));
+};
+const kortDatum = s => datumText(s, { day: 'numeric', month: 'short' });
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+
+const LAGE = {
+  kop: { namn: 'Köp nu', kort: 'Köp nu', ord: 'Köpsignal' },
+  nara: { namn: 'Nära köp', kort: 'Nära köp', ord: 'Nära köp' },
+  bevaka: { namn: 'Bevaka', kort: 'Bevaka', ord: 'Bevaka' },
+  avvakta: { namn: 'Avvakta', kort: 'Avvakta', ord: 'Avvakta' },
+};
+const NIVAFARG = ['#1F9E89', '#6E8B2F', '#2A7FD4', '#B57A22', '#C2553A'];
+
+const S = {
+  data: null, niva: LS.get('niva', 3), kapital: LS.get('kapital', 100000), flik: 'idag', filter: LS.get('filter', 'alla'),
+  sok: '', visa: 40, key: null, etag: null, senast: 0, laddar: false, live: {},
+};
+if (LS.get('stor', false)) document.documentElement.classList.add('stor');
+
+/* ---------------------------------------------------------------- kryptering (samma som motorn) */
+const b64 = { av: s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), till: u => btoa(String.fromCharCode(...new Uint8Array(u))) };
+const normKod = k => k.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+async function hamtaNyckel(kod) {
+  const bas = await crypto.subtle.importKey('raw', new TextEncoder().encode(normKod(kod)), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64.av(CFG.salt), iterations: 210000, hash: 'SHA-256' },
+    bas, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+}
+async function sparadNyckel() {
+  const r = LS.get('nyckel', null);
+  if (!r) return null;
+  return crypto.subtle.importKey('raw', b64.av(r), 'AES-GCM', true, ['encrypt', 'decrypt']);
+}
+async function strom(bytes, typ, comp) {
+  const s = new Blob([bytes]).stream().pipeThrough(comp ? new CompressionStream(typ) : new DecompressionStream(typ));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+async function dekryptera(blob, key) {
+  const gz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64.av(blob.iv) }, key, b64.av(blob.ct));
+  return JSON.parse(new TextDecoder().decode(await strom(gz, 'gzip', false)));
+}
+async function kryptera(obj, key) {
+  const gz = await strom(new TextEncoder().encode(JSON.stringify(obj)), 'gzip', true);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, gz);
+  return { v: 1, alg: 'A256GCM+gzip', iv: b64.till(iv), ct: b64.till(ct) };
+}
+async function sha16(s) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+}
+
+/* ---------------------------------------------------------------- data */
+const dataUrl = () => `https://api.github.com/repos/${CFG.owner}/${CFG.repo}/contents/${CFG.fil || 'senaste.json'}?ref=${CFG.branch || 'data'}`;
+const rawUrl = () => `https://raw.githubusercontent.com/${CFG.owner}/${CFG.repo}/${CFG.branch || 'data'}/${CFG.fil || 'senaste.json'}`;
+
+async function hamta(tyst) {
+  if (PREVIEW) { visa(window.MNC_DATA); return true; }
+  if (S.laddar) return false;
+  S.laddar = true;
+  try {
+    let txt = null;
+    try {
+      const h = { Accept: 'application/vnd.github.raw' };
+      if (S.etag) h['If-None-Match'] = S.etag;
+      const r = await fetch(dataUrl(), { headers: h, cache: 'no-store' });
+      if (r.status === 304) { S.senast = Date.now(); liveStatus(); return true; }
+      if (!r.ok) throw new Error('api ' + r.status);
+      S.etag = r.headers.get('ETag');
+      txt = await r.text();
+    } catch (e) {
+      const r = await fetch(rawUrl() + '?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) throw new Error('raw ' + r.status);
+      txt = await r.text();
+    }
+    const blob = JSON.parse(txt);
+    const data = blob.ct ? await dekryptera(blob, S.key) : blob;
+    LS.set('cache', blob);
+    S.senast = Date.now();
+    visa(data);
+    return true;
+  } catch (e) {
+    console.warn('kunde inte hämta', e);
+    if (!tyst) liveStatus('fel');
+    return false;
+  } finally { S.laddar = false; }
+}
+
+/* ---------------------------------------------------------------- hjälp för nivå och storlek */
+const nivaInfo = n => (S.data?.risk?.nivaer || []).find(x => x.niva === n) || { niva: n, namn: 'Nivå ' + n };
+const nd = () => S.data?.nivaer?.[String(S.niva)] || { kop: [], salj: [], positioner: [], nav: [], affarer: [] };
+const usdsek = () => S.data?.marknad?.usdsek || 10;
+function storlek(vikt, kurs, hav = 1) {
+  const belopp = vikt * S.kapital;
+  const antal = Math.floor(belopp / (kurs * usdsek()));
+  return { belopp, antal, lan: hav > 1 ? belopp * (hav - 1) / hav : 0 };
+}
+const aktie = t => {
+  const d = S.data; if (!d) return null;
+  if (!d._idx) { d._idx = {}; d.aktier.forEach((r, i) => d._idx[r[0]] = i); d._k = {}; d.kolumner.forEach((k, i) => d._k[k] = i); }
+  const r = d.aktier[d._idx[t]]; if (!r) return null;
+  const o = {}; for (const k in d._k) o[k] = r[d._k[k]];
+  const l = S.live[t]; if (l) Object.assign(o, l);
+  // Nivå 1, 2, 4, 5 köper bara aktier som rör sig mycket (20-dagars vol över gränsen). Andra visas som Bevaka.
+  o.lage_bas = o.lage; o.utanfor = false;
+  if (kvalKrav() && !(o.svol > kvalGrans()) && (o.lage === 'kop' || o.lage === 'nara')) { o.lage = 'bevaka'; o.utanfor = true; }
+  return o;
+};
+const kvalKrav = () => (nivaInfo(S.niva).kvalitet_min || 0) > 0;
+const kvalGrans = () => S.data?.risk?.kvalitet?.svol_grans ?? 0.6;
+function antalLagen() {
+  const d = S.data; if (!d) return {};
+  const key = S.niva + '|' + d.skapad_unix + '|' + Object.keys(S.live).length;
+  if (d._ant && d._ant.key === key) return d._ant;
+  const a = { kop: 0, nara: 0, bevaka: 0, avvakta: 0, totalt: d.aktier.length, key };
+  d.aktier.forEach(r => { a[aktie(r[0]).lage]++; });
+  return (d._ant = a);
+}
+const matare = lage => `<span class="matare m-${lage}" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
+const chip = lage => `<span class="chip c-${lage}">${matare(lage).replace('matare', 'matare')} ${esc(LAGE[lage]?.namn || lage)}</span>`;
+
+function spark(t, w = 96, h = 32) {
+  const s = S.data?.serier?.[t]; if (!s || s.length < 3) return '';
+  const mn = Math.min(...s), mx = Math.max(...s), sp = mx - mn || 1;
+  const pts = s.map((v, i) => `${(i / (s.length - 1) * (w - 4) + 2).toFixed(1)},${(h - 3 - (v - mn) / sp * (h - 6)).toFixed(1)}`).join(' ');
+  const farg = s[s.length - 1] >= s[0] ? 'var(--pos)' : 'var(--neg)';
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${farg}" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+}
+
+/* ---------------------------------------------------------------- tid */
+function nedrakning(d) {
+  const t = d.tider, nu = d.simulerad ? d.skapad_unix : Date.now() / 1000, f = d.fas;
+  const om = s => { const m = Math.max(0, Math.round((s - nu) / 60)); return m >= 90 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+  if (f === 'beslut') return `Lägg ordrar inom ${om(t.moc_unix)} (senast ${t.moc_se})`;
+  if (f === 'oppen') return `Besked om ${om(t.beslut_unix)} (kl. ${t.beslut_se})`;
+  if (f === 'fore') return `Börsen öppnar om ${om(t.oppnar_unix)} (kl. ${t.oppnar_se})`;
+  if (f === 'stangning') return `Börsen stänger kl. ${t.stanger_se}`;
+  if (f === 'efter') return `Nästa besked ${datumText(t.nasta, { weekday: 'long' })} kl. ${t.beslut_se}`;
+  return `Nästa handelsdag: ${datumText(t.nasta)}`;
+}
+function liveStatus(fel) {
+  const el = $('#live'); if (!el || !S.data) return;
+  const d = S.data, alder = Date.now() / 1000 - d.skapad_unix, oppen = ['oppen', 'beslut', 'stangning'].includes(d.fas);
+  const tid = new Date(d.skapad_unix * 1000).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' });
+  el.className = 'live' + (fel ? ' gammal' : oppen ? (alder < 600 ? ' pa' : ' gammal') : '');
+  el.querySelector('span').textContent = PREVIEW ? `${d.simulerad ? 'Simulerat' : 'Förhandsvisning'} ${tid}` : fel ? `Offline · ${tid}` : oppen ? `Live · ${tid}` : `Uppdaterad ${tid}`;
+}
+
+/* ---------------------------------------------------------------- vyer */
+function sekHuvud(i, titel, hoger = '') {
+  return `<div class="sek-h"><span class="rn">${ROMAN[i]}.</span><h2>${esc(titel)}</h2>${hoger ? `<span class="hoger">${hoger}</span>` : ''}</div>`;
+}
+
+function renderIdag() {
+  const d = S.data, m = d.marknad, n = nd(), f = d.fas, niv = nivaInfo(S.niva);
+  const handla = f === 'beslut' && (n.kop.length || n.salj.length);
+  const prel = f === 'oppen';
+  const karnaMal = n.karna?.mal ?? 0;
+  let h = `<div class="hero ${handla ? 'handla' : ''}">
+    <img class="guil" src="ikoner/mnc-ikon.svg" alt="" style="opacity:.06;border-radius:40px">
+    <div class="datum">${esc(datumText(d.tider.datum))}${d.tider.halvdag ? ' · halvdag' : ''}</div>
+    <h1>${esc(handla ? 'Dags att handla' : d.rubrik)}</h1>
+    <p>${esc(d.text)}</p>
+    <span class="nedrakning num" id="nedrakning">⏱ ${esc(nedrakning(d))}</span>
+    <div class="lagen">
+      <div class="lage-ruta"><div class="rubr">Marknadsläge</div>
+        <div class="varde">${m.oro ? 'Orolig' : 'Lugn'}</div>
+        <div class="under">VIX ${nf(m.vix_forra, 1)} i går${m.oro_imorgon != null ? ` · i morgon ${m.oro_imorgon ? 'orolig' : 'lugn'}` : ''}</div></div>
+      <div class="lage-ruta"><div class="rubr">S&amp;P 500-fond</div>
+        <div class="varde">${karnaMal > 0.005 ? pct(karnaMal, 0, false) : 'Ingen'}</div>
+        <div class="under">${m.trend_upp ? 'Index över 200-dagarssnittet' : 'Index under 200-dagarssnittet'}</div></div>
+    </div></div>`;
+
+  // att göra
+  const kort = [];
+  n.salj.forEach(s => kort.push(saljKort(s, f)));
+  n.kop.forEach(k => kort.push(kopKort(k, f)));
+  let tom = '';
+  if (!kort.length) {
+    let rubr = 'Inget att göra just nu', txt = '';
+    if (f === 'oppen') txt = m.oro ? `Inga köpsignaler än. Appen säger till kl. ${d.tider.beslut_se} om något dyker upp.` : 'Marknaden är lugn, så strategin köper inga aktier i dag.';
+    else if (f === 'beslut') txt = m.oro ? 'Inga aktier har köpsignal vid den här tiden. Inget behöver göras i dag.' : 'Lugn marknad: inga köp i dag.';
+    else if (f === 'efter') txt = 'Dagens affärer är bokförda. Se Portfölj för vad modellen äger.';
+    else txt = `Nästa besked kommer kl. ${d.tider.beslut_se} på handelsdagen.`;
+    tom = `<div class="kort tomt"><b>${esc(rubr)}</b>${esc(txt)}</div>`;
+  }
+  const hoger = prel && kort.length ? '<span class="prov">PRELIMINÄRT</span>' : (n.last ? 'Låst ' + esc(d.tider.beslut_se) : '');
+  h += `<div class="sek">${sekHuvud(0, 'Att göra i dag', hoger)}${prel && kort.length ? `<div class="info">Så här ser det ut om stängningen blir som nu. Besluten låses kl. ${esc(d.tider.beslut_se)}; vänta med att lägga order tills dess.</div>` : ''}${kort.join('') || tom}</div>`;
+
+  // kärnan
+  if (karnaMal > 0.005 || (n.karna?.nu ?? 0) > 0.005) {
+    const st = storlek(karnaMal, 1, 1);
+    h += `<div class="kort" style="padding:16px"><b>S&amp;P 500-fond (UCITS-ETF)</b><br>
+      Håll ${pct(karnaMal, 0, false)} av kapitalet i en S&amp;P 500-fond, ungefär ${kr(st.belopp)}. Justera dagen efter en ändring; det behöver inte göras vid stängningen.</div>`;
+  }
+
+  // nära köp
+  const nara = d.aktier.map(r => aktie(r[0])).filter(a => a.lage === 'nara' || (a.lage === 'kop' && !n.kop.some(k => k.t === a.t))).slice(0, 6);
+  if (nara.length && m.oro) {
+    h += `<div class="sek">${sekHuvud(1, 'Nära köp', `${antalLagen().nara} aktier`)}<ul class="lista">${nara.map(radAktie).join('')}</ul>
+      <button class="fler" data-ga="aktier" data-filter="nara">Visa alla nära köp</button></div>`;
+  }
+
+  // portfölj kort
+  const sam = n.sammanfattning || {};
+  const varde = S.kapital * (n.nav_nu / (sam.nav ? sam.nav / (1 + sam.avkastning) : 100000));
+  h += `<div class="sek">${sekHuvud(nara.length && m.oro ? 2 : 1, 'Din portfölj', `Nivå ${S.niva} · ${esc(niv.namn)}`)}
+    <div class="kort nav-kort"><div class="liten">Modellportföljen räknad på ditt kapital</div>
+    <div class="stor num">${kr(varde)}</div>
+    <div class="${klass(sam.avkastning)}">${pil(sam.avkastning)}${pct(sam.avkastning, 2)} sedan start ${esc(kortDatum(S.data.nivaer[String(S.niva)]?.nav?.[0]?.[0]))}</div>
+    <div class="liten" style="margin-top:6px">${n.positioner.length} aktier i portföljen · ${n.lediga} lediga platser</div>
+    <button class="fler" data-ga="portfolj">Öppna portföljen</button></div></div>`;
+  $('#v-idag').innerHTML = h;
+  const antal = n.kop.length + n.salj.length;
+  $('#prick-idag').textContent = antal; $('#prick-idag').classList.toggle('dold', !(antal && ['oppen', 'beslut'].includes(f)));
+}
+
+function kopKort(k, f) {
+  const a = aktie(k.t) || {}, kurs = a.pris ?? k.kurs, st = storlek(k.vikt, kurs, k.havstang);
+  const prel = f === 'oppen';
+  const stopTxt = k.stop ? `${usd(k.stop)}<small>${pct(k.stop / kurs - 1, 1)} · ${stopForklaring()}</small>` : 'Ingen<small>Strategin säljer på regel i stället</small>';
+  const hav = k.havstang > 1.001 ? `Ja, ${nf(k.havstang, 2)}×<small>Låna ca ${kr(st.lan)} av beloppet</small>` : 'Nej<small>Köp för egna pengar</small>';
+  return `<article class="kort affar"><div class="huvud">
+      <span class="etikett ${prel ? 'prel' : ''}">KÖP</span>
+      <div><h3>${esc(k.namn)} <span class="tk">${esc(k.t)}</span></h3>
+      <div class="liten">${prel ? 'Preliminärt, om stängningen blir som nu' : `Stängningsorder före ${esc(S.data.tider.moc_se)}`}</div></div></div>
+    <div class="storsiffror">
+      <div><b class="num">${st.antal > 0 ? nf(st.antal) : '–'}</b><span>${st.antal > 0 ? 'aktier att köpa' : 'kapitalet räcker inte till en aktie'}</span></div>
+      <div><b class="num">${kr(st.belopp)}</b><span>${pct(k.vikt, 1, false)} av kapitalet</span></div>
+    </div>
+    <dl class="rader">
+      <div><dt>Kurs nu</dt><dd class="num">${usd(kurs)}</dd></div>
+      <div><dt>Take profit</dt><dd class="num">Stängning över ${usd(k.tp)}<small>${ok(k.riktkurs) ? `Typisk affär säljs runt ${usd(k.riktkurs)} (${pct(k.mal_pct, 1)}) efter ${nf(k.mal_dagar, 0)} dagar` : `Vanlig vinst ${pct(k.mal_pct, 1)} (median, backtest)`}</small></dd></div>
+      <div><dt>Stop loss</dt><dd class="num">${stopTxt}</dd></div>
+      <div><dt>Hävstång</dt><dd>${hav}</dd></div>
+      <div><dt>Sälj senast</dt><dd>${esc(datumText(k.salj_senast, { weekday: 'short', day: 'numeric', month: 'short' }))}<small>Efter 10 handelsdagar</small></dd></div>
+      <div><dt>Vinstchans</dt><dd class="num">${pct(k.vinstchans, 0, false)}<small>Snitt ${pct(k.snitt, 2)} per affär på din nivå, 2015–2026</small></dd></div>
+      ${kvalKrav() && ok(k.svol) ? `<div><dt>Rörlighet</dt><dd class="num">${pct(k.svol, 0, false)}<small>Din nivå kräver över ${pct(kvalGrans(), 0, false)} (20 dagar, årstakt)</small></dd></div>` : ''}
+    </dl>
+    <details class="mer"><summary>Så lägger du ordern</summary><ol class="steg">
+      <li>Öppna Interactive Brokers och sök på <b>${esc(k.t)}</b>.</li>
+      <li>Tryck <b>Köp</b> och skriv antal <b>${st.antal > 0 ? nf(st.antal) : '–'}</b>.</li>
+      <li>Välj ordertyp <b>MOC</b> (Market on Close, köp till stängningskursen).</li>
+      <li>Skicka ordern före <b>${esc(S.data.tider.moc_se)}</b>.</li>
+      ${k.stop ? `<li>${stopSteg(k.stop)}</li>` : ''}
+      <li>Appen säger till när det är dags att sälja.</li></ol></details></article>`;
+}
+const stopBasis = () => (nivaInfo(S.niva).stop || {}).basis || 'stangning';
+const stopForklaring = () => stopBasis() === 'intradag' ? 'stop-order hos mäklaren' : 'om stängningen är på eller under';
+const stopSteg = s => stopBasis() === 'intradag'
+  ? `Lägg direkt efter köpet en <b>stop-order</b> (sälj) på <b>${usd(s)}</b>.`
+  : `Ingen stop-order behövs. Om aktien någon dag <b>stänger på eller under ${usd(s)}</b> säger appen till, och du säljer på stängningen (MOC).`;
+
+function saljKort(s, f) {
+  const p = nd().positioner.find(x => x.t === s.t) || {};
+  const a = aktie(s.t) || {};
+  const antal = p.vikt && p.in_kurs ? Math.floor(p.vikt * S.kapital / (p.in_kurs * usdsek())) : null;
+  const avk = (a.pris ?? p.pris) / p.in_kurs - 1;
+  const prel = f === 'oppen';
+  return `<article class="kort affar salj"><div class="huvud">
+      <span class="etikett salj ${prel ? 'prel' : ''}">SÄLJ</span>
+      <div><h3>${esc(s.namn)} <span class="tk">${esc(s.t)}</span></h3>
+      <div class="liten">${prel ? 'Preliminärt, om stängningen blir som nu' : `Stängningsorder före ${esc(S.data.tider.moc_se)}`}</div></div></div>
+    <div class="storsiffror">
+      <div><b class="num">${antal ? nf(antal) : 'Alla'}</b><span>aktier, sälj hela innehavet</span></div>
+      <div><b class="num ${klass(avk)}">${pil(avk)}${pct(avk, 1)}</b><span>sedan köpet ${esc(kortDatum(p.in_datum))}</span></div>
+    </div>
+    <dl class="rader"><div><dt>Orsak</dt><dd>${esc(orsakText(s.orsak))}</dd></div>
+      <div><dt>Kurs nu</dt><dd class="num">${usd(a.pris ?? p.pris)}</dd></div></dl>
+    <details class="mer"><summary>Så lägger du ordern</summary><ol class="steg">
+      <li>Öppna Interactive Brokers och sök på <b>${esc(s.t)}</b>.</li>
+      <li>Tryck <b>Sälj</b> och välj hela innehavet${antal ? ` (${nf(antal)} aktier)` : ''}.</li>
+      <li>Ordertyp <b>MOC</b>, skicka före <b>${esc(S.data.tider.moc_se)}</b>.</li></ol></details></article>`;
+}
+const orsakText = o => ({ 'målet nått': 'Take profit: kursen är över gårdagens högsta', 'stop loss': 'Stop loss: kursen har fallit under stoppnivån', 'tidsgräns 10 dagar': 'Tidsgräns: 10 handelsdagar har gått' }[o] || o);
+
+function radAktie(a) {
+  if (!a) return '';
+  const lage = a.lage;
+  let under = '';
+  const vald = nd().kop.some(k => k.t === a.t), ager = nd().positioner.some(p => p.t === a.t);
+  if (lage === 'kop') under = ager ? 'Signal · modellen äger redan' : vald ? 'Signal · i dagens köp' : `Signal · reserv, modellen tar högst ${nivaInfo(S.niva).max_nya_per_dag || 2} per dag`;
+  else if (a.utanfor) under = (a.lage_bas === 'kop' ? 'Signal' : 'Nära köp') + ' · för lugn för din nivå';
+  else if (a.trigger) under = `Köp om den stänger under ${usd(a.trigger)} (${pct(-a.avst_pct, 1)})`;
+  return `<li><button data-aktie="${esc(a.t)}">${matare(lage)}
+    <span><span class="n1">${esc(a.namn)}</span><span class="n2">${esc(a.t)} · ${esc(under)}</span></span>
+    <span class="h num"><span class="p">${nf(a.pris, 2)}</span><br><span class="${klass(a.chg)}" style="font-size:14px">${pil(a.chg)}${pct(a.chg, 1)}</span></span></button></li>`;
+}
+
+function renderAktier() {
+  const d = S.data, m = d.marknad;
+  const ant = antalLagen();
+  const knapp = (k, rub) => `<button data-filter="${k}" aria-pressed="${S.filter === k}"><span class="b" style="background:var(--${k})"></span>
+    <span class="t">${rub}</span><span class="n num">${nf(ant[k])}</span></button>`;
+  let lista = d.aktier.map(r => r[0]);
+  if (S.filter !== 'alla') lista = lista.filter(t => aktie(t).lage === S.filter);
+  if (S.sok) { const q = S.sok.toLowerCase(); lista = lista.filter(t => t.toLowerCase().includes(q) || (aktie(t).namn || '').toLowerCase().includes(q)); }
+  const visas = lista.slice(0, S.visa);
+  $('#v-aktier').innerHTML = `${sekHuvud(0, 'Köpläge just nu', `${nf(ant.totalt)} aktier i S&amp;P 500`)}
+    ${!m.oro ? `<div class="info varning"><b>Lugn marknad.</b> Strategin köper bara när marknaden är orolig (VIX över 20 dagen innan). I dag visas därför ingen aktie som Köp nu.</div>` : ''}
+    <div class="skala" role="group" aria-label="Filtrera på köpläge">${knapp('kop', 'Köp nu')}${knapp('nara', 'Nära köp')}${knapp('bevaka', 'Bevaka')}${knapp('avvakta', 'Avvakta')}</div>
+    <input class="sok" id="sok" type="search" placeholder="Sök bolag eller ticker" value="${esc(S.sok)}" aria-label="Sök bolag">
+    ${S.filter !== 'alla' ? `<p class="liten">Visar ${esc(LAGE[S.filter].namn.toLowerCase())}. <a href="#" data-filter="alla">Visa alla</a></p>` : ''}
+    <ul class="lista">${visas.map(t => radAktie(aktie(t))).join('') || '<li class="tomt">Inga aktier här just nu.</li>'}</ul>
+    ${lista.length > S.visa ? `<button class="fler" id="visa-fler">Visa fler (${nf(lista.length - S.visa)} till)</button>` : ''}
+    <details class="kort mer" style="margin-top:16px"><summary>Vad betyder färgerna?</summary><div style="padding:0 16px 14px">
+      <p>${chip('kop')} Signalen är tänd: aktien stänger på sitt lägsta på 10 dagar och nära dagens botten, i en orolig marknad. Modellen köper upp till ${nivaInfo(S.niva).max_nya_per_dag || 2} sådana per dag.</p>
+      ${kvalKrav() ? `<p>På din risknivå (${esc(nivaInfo(S.niva).namn)}) räknas bara aktier som rört sig mer än ${pct(kvalGrans(), 0, false)} i årstakt de senaste 20 dagarna. Där var studsen störst historiskt. Andra signaler visas som Bevaka.</p>` : ''}
+      <p>${chip('nara')} Under en halv normal dagsrörelse från köpnivån. Stänger aktien under triggerpriset blir det köp.</p>
+      <p>${chip('bevaka')} Har fallit och närmar sig, men är längre bort.</p>
+      <p>${chip('avvakta')} Ingen köpsignal i sikte. Röd betyder inte sälj, bara att vänta.</p></div></details>`;
+}
+
+function renderPortfolj() {
+  const d = S.data, n = nd(), sam = n.sammanfattning || {}, niv = nivaInfo(S.niva);
+  const start = n.nav?.[0]?.[1] ? n.nav[0][1] / (1 + 0) : 100000;
+  const skala = S.kapital / (sam.nav ? sam.nav / (1 + sam.avkastning) : 100000);
+  let h = `${sekHuvud(0, 'Modellportföljen', `Nivå ${S.niva} · ${esc(niv.namn)}`)}
+    <div class="kort nav-kort"><div class="liten">Värde räknat på ditt kapital (${kr(S.kapital)})</div>
+      <div class="stor num">${kr(n.nav_nu * skala)}</div>
+      <div class="${klass(sam.avkastning)}">${pil(sam.avkastning)}${pct(sam.avkastning, 2)} sedan start · största nedgång ${pct(sam.storsta_nedgang, 1)}</div>
+      ${grafNav(n)}
+      <div class="liten">Mörk linje: modellportföljen. Ljus linje: S&amp;P 500 (SPY) med samma startbelopp.</div></div>`;
+  h += `<div class="sek">${sekHuvud(1, 'Aktier i portföljen', `${n.positioner.length} av ${niv.platser || 10} platser`)}`;
+  if (!n.positioner.length) h += `<div class="kort tomt"><b>Inga aktier just nu</b>Modellen köper när en köpsignal kommer i en orolig marknad${niv.kvalitet_min ? `, i aktier som rört sig mer än ${pct(kvalGrans(), 0, false)}` : ''}.</div>`;
+  n.positioner.forEach(p => {
+    const a = aktie(p.t) || {}, pris = a.pris ?? p.pris, avk = pris / p.in_kurs - 1;
+    const antal = Math.floor((p.vikt || 0) * S.kapital / (p.in_kurs * usdsek()));
+    h += `<article class="kort affar ${p.status === 'salj' ? 'salj' : ''}" style="border-left-color:${p.status === 'salj' ? 'var(--salj)' : 'var(--behall)'}">
+      <div class="huvud"><span class="chip c-${p.status === 'salj' ? 'salj' : 'behall'}">${p.status === 'salj' ? 'SÄLJ' : 'BEHÅLL'}</span>
+      <div style="flex:1"><h3>${esc(p.namn)} <span class="tk">${esc(p.t)}</span></h3>
+      <div class="liten">Köpt ${esc(kortDatum(p.in_datum))} för ${usd(p.in_kurs)}${antal > 0 ? ` · ca ${nf(antal)} aktier` : ''}</div></div>
+      <div class="num ${klass(avk)}" style="font-weight:700;font-size:20px">${pil(avk)}${pct(avk, 1)}</div></div>
+      <dl class="rader">
+        <div><dt>Take profit</dt><dd class="num">Stängning över ${usd(p.tp)}<small>${ok(p.tp) ? pct(p.tp / pris - 1, 1) + ' från nu' : ''}</small></dd></div>
+        <div><dt>Stop loss</dt><dd class="num">${p.stop ? usd(p.stop) + `<small>${pct(p.stop / pris - 1, 1)} från nu</small>` : 'Ingen<small>Säljs på regel eller tid</small>'}</dd></div>
+        <div><dt>Dag ${Math.min(p.dag, 10)} av 10</dt><dd>Senast ${esc(kortDatum(p.salj_senast))}</dd></div>
+      </dl><div style="padding:0 16px 14px"><div class="dagar" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i < p.dag ? 'f' : ''}"></i>`).join('')}</div></div></article>`;
+  });
+  h += `</div>`;
+  const aff = (n.affarer || []).slice().reverse();
+  h += `<div class="sek">${sekHuvud(2, 'Avslutade affärer', sam.affarer ? `${sam.affarer} st · träff ${pct(sam.traff, 0, false)} · snitt ${pct(sam.snitt, 2)}` : '')}`;
+  h += aff.length ? `<ul class="lista">${aff.map(a => `<li><button data-aktie="${esc(a.t)}"><span class="chip c-${a.avk > 0 ? 'kop' : 'avvakta'}">${a.avk > 0 ? 'Vinst' : 'Förlust'}</span>
+      <span><span class="n1">${esc(a.namn)}</span><span class="n2">${esc(kortDatum(a.in_datum))} → ${esc(kortDatum(a.ut_datum))} · ${esc(orsakKort(a.orsak))}</span></span>
+      <span class="h num ${klass(a.avk)}" style="font-weight:700">${pil(a.avk)}${pct(a.avk, 1)}</span></button></li>`).join('')}</ul>`
+    : `<div class="kort tomt"><b>Inga avslutade affärer än</b>Modellportföljen startade ${esc(datumText(n.nav?.[0]?.[0], { day: 'numeric', month: 'long' }))}. Historiskt vinner ungefär två av tre affärer.</div>`;
+  h += `</div>`;
+  h += `<div class="sek">${sekHuvud(3, 'Strategin historiskt', 'backtest per år')}${arsStaplar()}</div>`;
+  $('#v-portfolj').innerHTML = h;
+}
+const orsakKort = o => ({ 'målet nått': 'take profit', 'stop loss': 'stop loss', 'tidsgräns 10 dagar': 'tidsgräns' }[o] || o || '');
+
+function grafNav(n) {
+  const a = n.nav || [], b = n.spy || [];
+  if (a.length < 2) return `<p class="liten" style="margin-top:10px">Grafen fylls på för varje handelsdag.</p>`;
+  const W = 600, H = 190, alla = a.map(x => x[1]).concat(b.map(x => x[1]));
+  const mn = Math.min(...alla), mx = Math.max(...alla), sp = mx - mn || 1;
+  const xy = (s) => s.map((p, i) => `${(i / (s.length - 1) * (W - 8) + 4).toFixed(1)},${(H - 10 - (p[1] - mn) / sp * (H - 20)).toFixed(1)}`).join(' ');
+  return `<svg class="graf" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Modellportföljen jämfört med S&P 500">
+    <polyline points="${xy(b)}" fill="none" stroke="var(--chart-spy,#9AA8BA)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+    <polyline points="${xy(a)}" fill="none" stroke="var(--ink)" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function arsStaplar() {
+  const R = S.data.risk || {}, A = R.ar, c = 'A' + S.niva, niv = nivaInfo(S.niva);
+  if (!A?.ar?.length) return '';
+  const ar = A.ar.map((a, i) => ({ ar: a, niva: A[c][i], spy: A.SPY[i] })).filter(r => ok(r.niva) && ok(r.spy));
+  const nk = niv.stats?.OOS, sk = R.spy?.OOS;
+  const mx = Math.max(...ar.flatMap(r => [Math.abs(r.niva), Math.abs(r.spy)]));
+  const pos = v => `${(50 + v / mx * 50).toFixed(1)}%`;
+  const rad = r => {
+    const s = (v, k, f) => `<span class="${k}" style="left:${v >= 0 ? '50%' : pos(v)};width:${(Math.abs(v) / mx * 50).toFixed(1)}%;background:${f}"></span>`;
+    return `<div class="ar-rad" title="${r.ar}: ${esc(niv.namn)} ${pct(r.niva, 1)}, S&P 500 ${pct(r.spy, 1)}"><span class="num">${r.ar}</span><div class="ar-stapel"><span class="nollinje" style="left:50%"></span>${s(r.niva, '', 'var(--ink)')}${s(r.spy, 's', 'var(--behall)')}</div>
+      <span class="num ${klass(r.niva)}" style="text-align:right;font-weight:600">${pct(r.niva, 0)}</span></div>`;
+  };
+  return `<div class="kort" style="padding:14px 16px">
+    ${nk && sk ? `<p style="margin:0 0 10px">2015–2026: <b>${pct(nk.cagr, 1)}</b> per år med största nedgång <b>${pct(nk.mdd, 0)}</b>, mot S&amp;P 500 ${pct(sk.cagr, 1)} och ${pct(sk.mdd, 0)}.</p>` : ''}
+    ${ar.map(rad).join('')}<p class="liten" style="margin:10px 0 0">Mörk stapel: ${esc(niv.namn)} (nivå ${S.niva}). Grå: S&amp;P 500. Backtest på historiska S&amp;P 500-medlemmar, efter kostnader. Siffran till höger är din nivå.</p></div>`;
+}
+
+function renderMer() {
+  const d = S.data, nv = d.risk?.nivaer || [], niv = nivaInfo(S.niva);
+  let h = `${sekHuvud(0, 'Risknivå', 'testad 2000–2026')}
+    <p>Välj hur mycket risk du vill ta. Högre nivå ger mer avkastning i snitt, men också större nedgångar på vägen.</p>
+    <div class="niva-val" role="radiogroup">${nv.map(n => {
+      const st = n.stats?.Hela;
+      return `<button data-niva="${n.niva}" role="radio" aria-pressed="${n.niva === S.niva}" aria-checked="${n.niva === S.niva}">
+        <span class="siffra" style="background:${NIVAFARG[n.niva - 1]}">${n.niva}</span>
+        <span><b>${esc(n.namn)}</b>${n.niva === 3 ? ' <span class="liten">(Motvikt)</span>' : ''}<br><span class="liten">${esc(n.beskrivning || '')}</span></span>
+        <span class="ut">${st ? `<b>${pct(st.cagr, 0)}/år</b>sämst ${pct(st.mdd, 0)}` : ''}</span></button>`;
+    }).join('')}</div>
+    <div class="kort" style="padding:14px 16px;margin-top:12px"><b>${esc(niv.namn)}</b> i siffror
+      <dl class="rader" style="margin:6px 0 0;padding:0">
+        <div><dt>Avkastning</dt><dd class="num">${pct(niv.stats?.Hela?.cagr, 0)} per år<small>2000–2026 · ${pct(niv.stats?.OOS?.cagr, 0)} per år 2015–2026</small></dd></div>
+        <div><dt>Största nedgång</dt><dd class="num">${pct(niv.stats?.Hela?.mdd, 0)}<small>Sämsta månad ${pct(niv.stats?.Hela?.samsta_manad, 0)}</small></dd></div>
+        <div><dt>Affärer</dt><dd class="num">ca ${nf(niv.stats?.OOS?.affarer_ar, 0)} per år<small>${pct(niv.platsvikt, 0, false)} av kapitalet per affär, högst ${nf(niv.platser)} samtidigt</small></dd></div>
+        <div><dt>Vilka aktier</dt><dd>${niv.kvalitet_min ? `Bara de som rört sig mer än ${pct(kvalGrans(), 0, false)} (årstakt)` : 'Alla signaler'}</dd></div>
+        <div><dt>Indexfond</dt><dd class="num">${nf(niv.karna_mult, 1)}× Motvikts andel<small>Högst ${pct(niv.brutto_tak, 0, false)} av kapitalet investerat totalt</small></dd></div>
+        <div><dt>Stop loss</dt><dd>${nf(niv.stop?.k ?? 4, 0)} × ATR<small>Fyra normala dagsrörelser under köpkursen, på stängning</small></dd></div>
+        <div><dt>Hävstång</dt><dd>${(niv.brutto_tak || 1) > 1 ? `Ja, upp till ${pct(niv.brutto_tak, 0, false)} investerat (lån via mäklaren)` : 'Nej'}</dd></div>
+      </dl>
+      ${kurvGraf()}
+    </div>
+    <div class="falt"><label for="kapital">Ditt kapital för strategin (kr)</label>
+      <input id="kapital" type="text" inputmode="numeric" value="${esc(nf(S.kapital))}"></div>
+    <p class="liten">Används för att räkna ut antal aktier och belopp. Det lämnar aldrig telefonen.</p>`;
+  h += `<div class="sek">${sekHuvud(1, 'Notiser')}<div id="notis-ruta">${notisRuta()}</div></div>`;
+  const tp = d.risk?.take_profit || {};
+  h += `<div class="sek">${sekHuvud(2, 'Så fungerar strategin')}<div class="kort prosa" style="padding:16px">
+    <p><b>Motvikt</b> köper S&amp;P 500-bolag som har fallit kraftigt på kort tid, men bara när marknaden är orolig (VIX över 20). Sådana fall brukar studsa tillbaka inom några dagar.</p>
+    <p><b>Köp</b> sker på stängningskursen samma dag som signalen. <b>Sälj</b> sker första dag aktien stänger över föregående dags högsta (take profit). Ett fast kursmål testades men gav inte bättre resultat. En typisk affär säljs med ${pct(tp.median_vinst_pct, 1)} efter ${nf(tp.median_dagar, 0)} dagar.</p>
+    <p><b>Stop loss:</b> faller aktien och stänger mer än fyra normala dagsrörelser under köpkursen säljs den. Det händer sällan och skyddar mot enstaka ras. Efter 10 handelsdagar säljs aktien oavsett.</p>
+    <p>En del av kapitalet kan ligga i en <b>S&amp;P 500-fond</b> när indexet är i upptrend. Den delen kliver ur i nedtrender.</p>
+    <p><b>Hävstång per affär</b> lönade sig inte i testerna, så appen rekommenderar aldrig lån till en enskild affär. Bara nivå 5 kan låna, upp till 150 % investerat totalt. Lån i ISK räknas som insättning och höjer skatten.</p>
+    <p class="liten">Handla via Interactive Brokers med USD på kontot. Med 0,25 % courtage per affär (vanligt hos svenska nätmäklare) försvinner ungefär halva avkastningen. Siffrorna är backtest på historiska S&amp;P 500-medlemmar efter kostnader, inte en garanti.</p></div></div>`;
+  h += `<div class="sek">${sekHuvud(3, 'Visning')}
+    <button class="knapp sek2 full" id="stor-text">${document.documentElement.classList.contains('stor') ? 'Normal text' : 'Större text'}</button>
+    <div class="falt"><label for="finnhub">Realtidskurser (valfritt): Finnhub-nyckel</label>
+      <input id="finnhub" type="password" autocomplete="off" value="${esc(LS.get('finnhub', ''))}" placeholder="Lämna tomt för kurser varannan minut"></div>
+    ${PREVIEW ? '' : '<button class="knapp sek2 full" id="las-om">Lås appen (byt familjekod)</button>'}</div>`;
+  $('#v-mer').innerHTML = h;
+}
+
+/* Tillväxt för vald nivå mot S&P 500, 2000–2026 (logaritmisk skala), övriga nivåer som tunna grå linjer. */
+function kurvGraf() {
+  const k = S.data?.risk?.kurvor; if (!k?.datum?.length) return '';
+  const W = 340, H = 190, PL = 2, PR = 62, PT = 8, PB = 20, n = k.datum.length;
+  const alla = ['A1', 'A2', 'A3', 'A4', 'A5', 'SPY'].flatMap(c => k[c]);
+  const lmn = Math.log(Math.min(...alla)), lmx = Math.log(Math.max(...alla));
+  const X = i => PL + i / (n - 1) * (W - PL - PR), Y = v => PT + (lmx - Math.log(v)) / (lmx - lmn) * (H - PT - PB);
+  const linje = (c, attr) => `<polyline points="${k[c].map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}" fill="none" ${attr} vector-effect="non-scaling-stroke"/>`;
+  const vald = 'A' + S.niva, sista = n - 1;
+  const ar = [2000, 2010, 2020].map(a => { const i = k.datum.findIndex(d => d.startsWith(String(a))); return i < 0 ? '' :
+    `<line x1="${X(i)}" x2="${X(i)}" y1="${PT}" y2="${H - PB}" stroke="var(--rule)" stroke-width="1"/><text x="${X(i) + 3}" y="${H - 6}" class="axel">${a}</text>`; }).join('');
+  const etik = (c, txt, farg) => `<text x="${X(sista) + 6}" y="${Y(k[c][sista]) + 4}" class="etikett-linje" fill="${farg}">${esc(txt)}</text>`;
+  const ya = Y(k[vald][sista]), ys = Y(k.SPY[sista]);
+  const tv = Math.abs(ya - ys) < 16 ? (ya < ys ? [ya, ys + 16 - (ys - ya)] : [ya, ys - 16 + (ya - ys)]) : [ya, ys];
+  return `<figure class="kurva" data-kurva style="margin:14px 0 0">
+    <figcaption class="liten" style="margin-bottom:6px">Så hade 1 krona vuxit 2000–2026 (backtest, logaritmisk skala)</figcaption>
+    <div style="position:relative"><svg class="graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Nivå ${S.niva} mot S&P 500 2000–2026">
+      ${ar}
+      ${['A1', 'A2', 'A3', 'A4', 'A5'].filter(c => c !== vald).map(c => linje(c, 'stroke="var(--rule)" stroke-width="1.5"')).join('')}
+      ${linje('SPY', 'stroke="var(--behall)" stroke-width="2" stroke-dasharray="5 4"')}
+      ${linje(vald, 'stroke="var(--ink)" stroke-width="2.5"')}
+      <text x="${X(sista) + 6}" y="${tv[0] + 4}" class="etikett-linje" fill="var(--ink)">${nf(k[vald][sista], 1)} kr</text>
+      <text x="${X(sista) + 6}" y="${tv[1] + 4}" class="etikett-linje" fill="var(--muted)">S&amp;P ${nf(k.SPY[sista], 1)} kr</text>
+      <line class="kors" x1="0" x2="0" y1="${PT}" y2="${H - PB}" stroke="var(--muted)" stroke-width="1" style="display:none"/>
+    </svg><div class="tips num" style="display:none"></div></div>
+    <p class="liten" style="margin:6px 0 0">Svart: ${esc(nivaInfo(S.niva).namn)}. Streckad: S&amp;P 500. Grått: övriga nivåer. Dra fingret över grafen för värden.</p></figure>`;
+}
+function kurvHover(e) {
+  const fig = e.target.closest?.('[data-kurva]'); if (!fig) return;
+  const k = S.data.risk.kurvor, svg = fig.querySelector('svg'), r = svg.getBoundingClientRect();
+  const W = 340, PL = 2, PR = 62, n = k.datum.length;
+  const pt = e.touches ? e.touches[0] : e;
+  const x = (pt.clientX - r.left) / r.width * W;
+  const i = Math.max(0, Math.min(n - 1, Math.round((x - PL) / (W - PL - PR) * (n - 1))));
+  const kors = svg.querySelector('.kors'), tips = fig.querySelector('.tips');
+  const xs = PL + i / (n - 1) * (W - PL - PR);
+  kors.setAttribute('x1', xs); kors.setAttribute('x2', xs); kors.style.display = '';
+  const [ar, man] = k.datum[i].split('-');
+  tips.innerHTML = `<b>${esc(datumText(`${ar}-${man}-15`, { month: 'short', year: 'numeric' }))}</b><br>${esc(nivaInfo(S.niva).namn)}: ${nf(k['A' + S.niva][i], 2)} kr<br>S&amp;P 500: ${nf(k.SPY[i], 2)} kr`;
+  tips.style.display = ''; const vx = xs / W * r.width;
+  tips.style.left = Math.min(Math.max(0, vx - 70), r.width - 150) + 'px';
+}
+function kurvSlut(e) {
+  const fig = e.target.closest?.('[data-kurva]'); if (!fig) return;
+  fig.querySelector('.kors').style.display = 'none'; fig.querySelector('.tips').style.display = 'none';
+}
+
+/* ---------------------------------------------------------------- notiser */
+const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function notisRuta() {
+  if (PREVIEW) return `<div class="info">Notiser fungerar i den riktiga appen på hemskärmen, inte i förhandsvisningen.</div>`;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  if (ios && !standalone()) return `<div class="info varning"><b>Lägg först till appen på hemskärmen.</b><br>Tryck på Dela-knappen i Safari och välj <b>Lägg till på hemskärmen</b>. Öppna sedan appen därifrån och slå på notiser här.</div>`;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return `<div class="info varning">Den här webbläsaren kan inte ta emot notiser.</div>`;
+  const reg = LS.get('reg', null);
+  const bekraftad = reg && (S.data?.prenumeranter || []).includes(reg.id);
+  const perm = typeof Notification !== 'undefined' ? Notification.permission : 'default';
+  let status = 'Av';
+  if (perm === 'granted' && reg) status = bekraftad ? `På för nivå ${reg.niva}` : 'Registreras (klart inom några minuter)';
+  if (perm === 'denied') status = 'Blockerade i telefonens inställningar';
+  return `<div class="kort" style="padding:16px"><p style="margin-top:0">Du får en notis när det är dags att köpa eller sälja (kl. ${esc(S.data?.tider?.beslut_se || '21:30')}), om en stop loss nås och när marknaden byter läge.</p>
+    <p><b>Status:</b> ${esc(status)}</p>
+    <div class="falt"><label for="enhet">Namn på telefonen</label><input id="enhet" value="${esc(LS.get('namn', ''))}" placeholder="t.ex. Pappas iPhone"></div>
+    <button class="knapp full" id="notis-pa">${reg ? 'Uppdatera notiser' : 'Slå på notiser'}</button>
+    ${reg ? '<button class="knapp sek2 full" id="notis-av" style="margin-top:10px">Stäng av notiser</button>' : ''}</div>`;
+}
+function b64urlTillUint8(s) { const p = '='.repeat((4 - s.length % 4) % 4); return b64.av((s + p).replace(/-/g, '+').replace(/_/g, '/')); }
+async function slaPaNotiser(av = false) {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    if (!av) {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { renderMer(); return; }
+    }
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub && !av) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlTillUint8(CFG.vapid) });
+    if (!sub) return;
+    const blob = await kryptera({ sub: sub.toJSON(), niva: S.niva, namn: LS.get('namn', ''), tid: Math.floor(Date.now() / 1000), lagen: true, avregistrera: av }, S.key);
+    const url = `https://ntfy.sh/${CFG.ntfy}`;
+    try { await fetch(url, { method: 'POST', body: JSON.stringify(blob) }); }
+    catch { await fetch(url, { method: 'POST', body: JSON.stringify(blob), mode: 'no-cors' }); }
+    if (av) { await sub.unsubscribe(); LS.del('reg'); }
+    else LS.set('reg', { id: await sha16(sub.endpoint), niva: S.niva, tid: Date.now() });
+  } catch (e) { console.warn(e); alertRuta('Det gick inte att slå på notiser: ' + e.message); }
+  renderMer();
+}
+function alertRuta(t) { const r = $('#notis-ruta'); if (r) r.insertAdjacentHTML('afterbegin', `<div class="info varning">${esc(t)}</div>`); }
+
+/* ---------------------------------------------------------------- detaljark */
+function oppnaAktie(t) {
+  const a = aktie(t); if (!a) return;
+  const m = S.data.marknad, pos = nd().positioner.find(p => p.t === t);
+  const forkl = {
+    kop: `Signalen är tänd: ${esc(a.namn)} ligger på sitt lägsta på 10 dagar och nära dagens botten${m.oro ? '. Marknaden är orolig, så strategin köper på stängningskursen.' : ', men marknaden är lugn så strategin köper inte i dag.'}`,
+    nara: `Om aktien stänger på eller under <b>${usd(a.trigger)}</b> i dag blir det köpsignal. Det är ${pct(a.avst_pct, 1, false)} under kursen nu, ungefär ${nf(a.avst_atr, 1)} normala dagsrörelser.`,
+    bevaka: `Aktien har fallit men är ${pct(a.avst_pct, 1, false)} från köpnivån ${usd(a.trigger)}. ${a.poang >= 3 ? `${a.poang} av 7 översåldhetstecken är tända.` : ''}`,
+    avvakta: m.oro ? `Ingen köpsignal i sikte. Köpnivån ${usd(a.trigger)} ligger ${pct(a.avst_pct, 1, false)} under kursen.` : 'Marknaden är lugn, så strategin köper inte i dag.',
+  }[a.lage];
+  const forklaring = a.utanfor ? `${a.lage_bas === 'kop' ? 'Signalen är tänd' : `Aktien är nära köpnivån ${usd(a.trigger)}`}, men din risknivå (${esc(nivaInfo(S.niva).namn)}) köper bara aktier som rört sig mer än ${pct(kvalGrans(), 0, false)} i årstakt de senaste 20 dagarna. ${esc(a.t)} har rört sig ${pct(a.svol, 0, false)}. Nivå 3 (Standard) köper alla signaler.` : forkl;
+  $('#ark-innehall').innerHTML = `<button class="stang" aria-label="Stäng">✕</button>
+    <div class="liten">${esc(a.sektor)}</div><h2 id="ark-rubrik" style="font-size:28px;margin:4px 0 8px">${esc(a.namn)} <span class="tk" style="font-family:var(--sans);font-size:18px;color:var(--muted)">${esc(a.t)}</span></h2>
+    <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">${chip(a.lage)}
+      <span class="num" style="font-size:24px;font-weight:700">${usd(a.pris)}</span><span class="num ${klass(a.chg)}">${pil(a.chg)}${pct(a.chg, 2)} i dag</span>${spark(t, 120, 40)}</div>
+    <p style="margin:14px 0">${forklaring}</p>
+    ${pos ? `<div class="info"><b>Modellen äger ${esc(a.t)}</b> sedan ${esc(kortDatum(pos.in_datum))} (${pct(pos.pris / pos.in_kurs - 1, 1)}). Take profit: stängning över ${usd(pos.tp)}.</div>` : ''}
+    <dl class="rader kort" style="padding:4px 16px 8px">
+      <div><dt>Triggerpris (köp under)</dt><dd class="num">${usd(a.trigger)}</dd></div>
+      <div><dt>Avstånd</dt><dd class="num">${pct(-a.avst_pct, 1)}<small>${nf(a.avst_atr, 2)} dagsrörelser</small></dd></div>
+      <div><dt>Översåldhet</dt><dd class="num">${a.poang} av 7</dd></div>
+      <div><dt>Dagens spann</dt><dd class="num">${nf(a.lag, 2)}–${nf(a.hog, 2)}<small>stänger i nedersta ${pct(a.ibs, 0, false)}</small></dd></div>
+      <div><dt>RSI(2)</dt><dd class="num">${nf(a.rsi2, 0)}</dd></div>
+      <div><dt>Normal dagsrörelse (ATR)</dt><dd class="num">${usd(a.atr)}<small>${pct(a.atr / a.pris, 1, false)}</small></dd></div>
+      <div><dt>Lägsta stängning 9 dagar</dt><dd class="num">${usd(a.l9)}</dd></div>
+      <div><dt>Rörlighet (20 dagar)</dt><dd class="num">${pct(a.svol, 0, false)}<small>i årstakt${kvalKrav() ? ` · din nivå kräver över ${pct(kvalGrans(), 0, false)}` : ''}</small></dd></div>
+    </dl>`;
+  $('#ark').classList.add('oppen'); $('#ark-bak').classList.add('oppen');
+}
+function stangArk() { $('#ark').classList.remove('oppen'); $('#ark-bak').classList.remove('oppen'); }
+
+/* ---------------------------------------------------------------- realtid (valfritt, Finnhub) */
+let ws = null, wsSym = new Set(), ritaSnart = null;
+function realtid() {
+  const key = LS.get('finnhub', ''), d = S.data;
+  if (!key || !d || PREVIEW) { if (ws) { ws.close(); ws = null; } return; }
+  const nu = Date.now() / 1000;
+  if (!(nu >= d.tider.oppnar_unix && nu <= d.tider.stanger_unix) || d.vy !== 'idag') return;
+  const vill = new Set([...nd().positioner.map(p => p.t), ...d.aktier.filter(r => ['kop', 'nara'].includes(r[5])).slice(0, 45).map(r => r[0])]);
+  if (!ws || ws.readyState > 1) {
+    ws = new WebSocket('wss://ws.finnhub.io?token=' + encodeURIComponent(key)); wsSym = new Set();
+    ws.onopen = () => realtid();
+    ws.onmessage = e => { try { const m = JSON.parse(e.data); if (m.type === 'trade') m.data.forEach(tr => livePris(tr.s, tr.p)); } catch {} };
+    return;
+  }
+  if (ws.readyState !== 1) return;
+  vill.forEach(s => { if (!wsSym.has(s)) { ws.send(JSON.stringify({ type: 'subscribe', symbol: s.replace('-', '.') })); wsSym.add(s); } });
+}
+function livePris(sym, p) {
+  const t = sym.replace('.', '-'), d = S.data, b = aktie(t); if (!b || !ok(p)) return;
+  const hog = Math.max(b.hog, p), lag = Math.min(b.lag, p);
+  const ibs = hog > lag ? (p - lag) / (hog - lag) : 0.5;
+  const signal = p <= b.l9 && ibs < 0.2;
+  const trigger = hog > lag ? Math.min(b.l9, lag + 0.2 * (hog - lag)) : b.l9;
+  const avst_atr = Math.max(0, (p - trigger) / b.atr), avst_pct = Math.max(0, p / trigger - 1);
+  let lage = signal ? 'kop' : avst_atr <= 0.5 ? 'nara' : (avst_atr <= 1.5 || b.poang >= 3) ? 'bevaka' : 'avvakta';
+  if (!d.marknad.oro) lage = lage === 'kop' ? 'bevaka' : 'avvakta';
+  S.live[t] = { pris: p, hog, lag, ibs, signal, trigger, avst_atr, avst_pct, lage, chg: p / (b.pris / (1 + b.chg)) - 1 };
+  clearTimeout(ritaSnart); ritaSnart = setTimeout(rita, 800);
+}
+
+/* ---------------------------------------------------------------- ritning och händelser */
+function rita() {
+  if (!S.data) return;
+  renderIdag(); renderAktier(); renderPortfolj();
+  if (S.flik !== 'mer' || !document.activeElement || !document.activeElement.matches('#v-mer input')) renderMer();
+  liveStatus();
+  $('#kalla').textContent = S.data.kalla || '';
+}
+function visa(data) {
+  S.data = data; S.live = {};
+  if (!(data.risk?.nivaer || []).some(n => n.niva === S.niva)) S.niva = 3;
+  rita(); realtid();
+}
+function byt(flik) {
+  S.flik = flik;
+  document.querySelectorAll('.vy').forEach(v => v.classList.toggle('aktiv', v.id === 'v-' + flik));
+  document.querySelectorAll('.meny button').forEach(b => b.toggleAttribute('aria-current', b.dataset.flik === flik));
+  if (location.hash.slice(1) !== flik) history.replaceState(null, '', '#' + flik);
+  window.scrollTo({ top: 0 });
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-flik],[data-ga],[data-filter],[data-aktie],[data-niva],#visa-fler,#ark-bak,.stang,#notis-pa,#notis-av,#stor-text,#las-om');
+  if (!el) return;
+  if (el.dataset.flik) return byt(el.dataset.flik);
+  if (el.dataset.filter) { e.preventDefault(); S.filter = S.filter === el.dataset.filter ? 'alla' : el.dataset.filter; S.visa = 40; LS.set('filter', S.filter); if (el.dataset.ga) byt(el.dataset.ga); renderAktier(); return; }
+  if (el.dataset.ga) return byt(el.dataset.ga);
+  if (el.dataset.aktie) return oppnaAktie(el.dataset.aktie);
+  if (el.dataset.niva) { S.niva = +el.dataset.niva; LS.set('niva', S.niva); rita(); if (LS.get('reg', null)) slaPaNotiser(); return; }
+  if (el.id === 'visa-fler') { S.visa += 60; renderAktier(); return; }
+  if (el.id === 'ark-bak' || el.classList.contains('stang')) return stangArk();
+  if (el.id === 'notis-pa') { LS.set('namn', ($('#enhet')?.value || '').trim()); return slaPaNotiser(false); }
+  if (el.id === 'notis-av') return slaPaNotiser(true);
+  if (el.id === 'stor-text') { const s = document.documentElement.classList.toggle('stor'); LS.set('stor', s); renderMer(); return; }
+  if (el.id === 'las-om') { LS.del('nyckel'); LS.del('cache'); location.reload(); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'sok') { S.sok = e.target.value; S.visa = 40; const pos = e.target.selectionStart; renderAktier(); const s = $('#sok'); s.focus(); s.setSelectionRange(pos, pos); }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'kapital') { const v = +e.target.value.replace(/[^\d]/g, ''); if (v > 0) { S.kapital = v; LS.set('kapital', v); rita(); } }
+  if (e.target.id === 'finnhub') { LS.set('finnhub', e.target.value.trim()); realtid(); }
+  if (e.target.id === 'enhet') LS.set('namn', e.target.value.trim());
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') stangArk(); });
+['pointermove', 'touchmove'].forEach(t => document.addEventListener(t, kurvHover, { passive: true }));
+['pointerleave', 'touchend', 'pointerout'].forEach(t => document.addEventListener(t, e => { if (e.type !== 'pointerout' || !e.relatedTarget?.closest?.('[data-kurva]')) kurvSlut(e); }, { passive: true }));
+addEventListener('mnc-data', () => visa(window.MNC_DATA));
+addEventListener('hashchange', () => { const f = location.hash.slice(1); if (['idag', 'aktier', 'portfolj', 'mer'].includes(f)) byt(f); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) hamta(true); });
+setInterval(() => { if (!document.hidden) { const el = $('#nedrakning'); if (el && S.data) el.textContent = '⏱ ' + nedrakning(S.data); liveStatus(); } }, 15000);
+setInterval(() => { if (!document.hidden && !PREVIEW) hamta(true); }, 60000);
+
+/* ---------------------------------------------------------------- start */
+async function start() {
+  const f = location.hash.slice(1);
+  if (PREVIEW) { $('#app').classList.remove('dold'); if (['idag', 'aktier', 'portfolj', 'mer'].includes(f)) byt(f); visa(window.MNC_DATA); return; }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  S.key = await sparadNyckel().catch(() => null);
+  if (!S.key) { $('#las').classList.remove('dold'); $('#kod').focus(); return; }
+  $('#app').classList.remove('dold');
+  if (['idag', 'aktier', 'portfolj', 'mer'].includes(f)) byt(f);
+  const c = LS.get('cache', null);
+  if (c) { try { visa(c.ct ? await dekryptera(c, S.key) : c); liveStatus('fel'); } catch {} }
+  hamta();
+}
+$('#las-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const kod = $('#kod').value; if (!kod.trim()) return;
+  $('#las-fel').textContent = 'Kontrollerar …';
+  try {
+    const key = await hamtaNyckel(kod);
+    let txt;
+    try { const r = await fetch(dataUrl(), { headers: { Accept: 'application/vnd.github.raw' }, cache: 'no-store' }); if (!r.ok) throw 0; txt = await r.text(); }
+    catch { txt = await (await fetch(rawUrl() + '?t=' + Date.now(), { cache: 'no-store' })).text(); }
+    const blob = JSON.parse(txt);
+    await dekryptera(blob, key);
+    LS.set('nyckel', b64.till(await crypto.subtle.exportKey('raw', key)));
+    location.reload();
+  } catch (err) { $('#las-fel').textContent = 'Fel kod, eller ingen kontakt. Försök igen.'; }
+});
+start();
+}

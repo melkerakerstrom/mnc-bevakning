@@ -1,0 +1,55 @@
+name: Bevaka marknaden
+
+# Varje timme under den amerikanska handelsdagen startar en körning som skannar alla S&P 500-aktier
+# varannan minut i upp till 110 minuter. En ny körning tar över från den förra (concurrency).
+# Utanför börstid hämtas nya notisregistreringar en gång i timmen.
+on:
+  schedule:
+    - cron: '7 13-21 * * 1-5'
+    - cron: '41 0-12,22,23 * * *'
+  workflow_dispatch:
+    inputs:
+      lage:
+        description: 'loop, skanna eller registrera'
+        default: 'loop'
+
+concurrency:
+  group: bevaka
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  bevaka:
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: data
+          path: databranch
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Kör motorn
+        env:
+          MNC_FAMILJEKOD: ${{ secrets.MNC_FAMILJEKOD }}
+          MNC_VAPID_PRIVATE: ${{ secrets.MNC_VAPID_PRIVATE }}
+          MNC_TILLSTAND: databranch/tillstand.json
+          MNC_UT: databranch
+          MNC_DATA_DIR: databranch
+          MNC_PUSH_KOMMANDO: bash verktyg/push_data.sh
+        run: |
+          git -C databranch config user.name "github-actions[bot]"
+          git -C databranch config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          LAGE="${{ github.event.inputs.lage }}"
+          if [ -z "$LAGE" ]; then
+            if [ "${{ github.event.schedule }}" = "41 0-12,22,23 * * *" ]; then LAGE=registrera; else LAGE=loop; fi
+          fi
+          python -m motor.kor "$LAGE" --minuter 110 --intervall 120
+          bash verktyg/push_data.sh

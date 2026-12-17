@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>M.N.C. Bevakning</title>
+<meta name="claude:search" content="M.N.C. Bevakning är en mobilapp som bevakar S&P 500-aktier med strategin Motvikt och visar färgkodat köpläge från grönt köp nu till rött avvakta. Den ger tydliga köp- och säljinstruktioner med take profit, stop loss och hävstångsråd per affär, en modellportfölj per risknivå och notiser. Pergamentljus design med M.N.C:s logga, som en enkel tradingbevakning eller signalapp.">
+<meta name="theme-color" content="#0F1B2D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="MNC">
+<link rel="apple-touch-icon" href="ikoner/apple-touch-icon.png">
+<link rel="icon" href="favicon.ico">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<section id="las" class="las dold" aria-labelledby="las-rubrik">
+  <form class="kort" id="las-form" autocomplete="off">
+    <img src="ikoner/ikon-192.png" alt="M.N.C.">
+    <h1 id="las-rubrik">Välkommen</h1>
+    <p>M.N.C. Bevakning visar köp- och säljlägen för strategin Motvikt. Skriv familjekoden du har fått för att låsa upp.</p>
+    <input id="kod" name="kod" inputmode="text" autocapitalize="none" spellcheck="false" placeholder="Familjekod" aria-label="Familjekod">
+    <p class="fel" id="las-fel" role="alert"></p>
+    <button class="knapp full" type="submit">Lås upp</button>
+  </form>
+</section>
+
+<div id="app" class="dold">
+  <header class="topp">
+    <div class="topp-rad">
+      <img src="ikoner/ikon-192.png" alt="">
+      <div class="namn"><b>M.N.C.</b><span>BEVAKNING</span></div>
+      <div class="live" id="live" role="status"><i></i><span>Laddar …</span></div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vy aktiv" id="v-idag" aria-label="Idag"></section>
+    <section class="vy" id="v-aktier" aria-label="Köpläge"></section>
+    <section class="vy" id="v-portfolj" aria-label="Portfölj"></section>
+    <section class="vy" id="v-mer" aria-label="Inställningar"></section>
+    <footer class="fot">
+      <img src="ikoner/ikon-96.png" alt="">
+      <div>M.N.C. Kapitalförvaltning AB · <span id="kalla">Kurser från Yahoo Finance.</span> Råden kommer från en backtestad modell och är inte personlig rådgivning.</div>
+    </footer>
+  </main>
+
+  <nav class="meny" aria-label="Meny">
+    <button data-flik="idag" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Idag<span class="prick dold" id="prick-idag"></span></button>
+    <button data-flik="aktier">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V14"/><path d="M10 20V10"/><path d="M15 20V6"/><path d="M20 20V3"/></svg>Köpläge</button>
+    <button data-flik="portfolj">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 4 8-9"/><path d="M14 6h6v6"/></svg>Portfölj</button>
+    <button data-flik="mer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Inställningar</button>
+  </nav>
+
+  <div class="ark-bak" id="ark-bak"></div>
+  <div class="ark" id="ark" role="dialog" aria-modal="true" aria-labelledby="ark-rubrik"><div class="grepp"></div><div id="ark-innehall"></div></div>
+</div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

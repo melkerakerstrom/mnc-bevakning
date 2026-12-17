@@ -1,0 +1,52 @@
+{
+  "namn": "M.N.C. Motvikt",
+  "version": "1.0",
+  "beskrivning": "Trendkärna i S&P 500 som kliver ur i nedtrender, plus korta återgångsköp i översålda S&P 500-bolag när marknaden är orolig (VIX > 20). Delarna väger upp varandra: kärnan är ute när återgången är som mest aktiv.",
+  "paper": {
+    "startkapital_usd": 100000,
+    "kassa_ranta": "^IRX"
+  },
+  "karna": {
+    "signalindex": "^GSPC",
+    "instrument": "SPY",
+    "sma": 200,
+    "vol_fonster": 20,
+    "max_vikt": 1.0,
+    "regel": "vikt = 1{stängning > SMA200} × min(1, expanderande median av 20d-vol / dagens 20d-vol)"
+  },
+  "atergang_aktier": {
+    "signal": "LAG10&IBS<.2",
+    "vix_grans": 20,
+    "vix_kalla": "föregående dags stängning",
+    "exit": "första stängning över föregående dags högsta",
+    "max_dagar": 10,
+    "platser": 10,
+    "platsvikt": 0.1,
+    "universum": "S&P 500, aktuella medlemmar",
+    "prioritet": "slump med datum som frö (samma som i backtesten)",
+    "platsvikt_regel": "10 % × min(1, 20 % / S&P 500:s 20-dagars volatilitet i årstakt)",
+    "vol_mal": 0.2,
+    "max_nya_per_dag": 2
+  },
+  "atergang_index": {
+    "signal": "RSI2<10",
+    "vix_grans": 20,
+    "ac_fonster": 500,
+    "ac_krav": "< 0",
+    "exit": "första stängning över föregående dags högsta",
+    "max_dagar": 10,
+    "instrument": {
+      "^GSPC": "SPY",
+      "^NDX": "QQQ",
+      "^RUT": "IWM"
+    },
+    "aktiv": false,
+    "kommentar": "Avstängd: tillförde < 0,2 %-enheter/år på det överlevnadsfria universumet och US-ETF:er är svåra att köpa för svenska privatpersoner. Beräknas och visas ändå som information."
+  },
+  "brutto_tak": 1.0,
+  "kostnad_bp_per_sida": {
+    "aktie": 5,
+    "etf": 3
+  },
+  "utforande": "Signal räknas ca 15:40 New York-tid (21:40 svensk tid) på senaste kurs; order läggs till stängningskurs (MOC/LOC) eller så nära stängning som möjligt. Kärnan kan handlas dagen efter."
+}

@@ -1,0 +1,5 @@
+lokal/
+__pycache__/
+*.pyc
+hemligt/
+databranch/
