@@ -39,7 +39,7 @@ jobs:
       - name: Kör motorn
         env:
           MNC_FAMILJEKOD: ${{ secrets.MNC_FAMILJEKOD }}
-          MNC_VAPID_PRIVATE: ${{ secrets.MNC_VAPID_PRIVATE }}
+          MNC_VAPID_PRIVATE: ${{ secrets.MNC_VAPID_PRIVATE }}  # valfri, annars härledd ur familjekoden
           MNC_TILLSTAND: databranch/tillstand.json
           MNC_UT: databranch
           MNC_DATA_DIR: databranch

@@ -1,8 +1,8 @@
 {
  "namn": "M.N.C. Bevakning",
  "salt": "YJXCP+w0d/Op3Kyavx7ifA==",
- "vapid_public": "BEwQzIug_s7tXxUgFaax2bH6dbMqS7ehdiH7PEjkmJvAlFkZSEdhTM-NPX7M3QRTlm6RepCIrJl-L_ERgelISEI",
- "vapid_sub": "https://github.com/",
+ "vapid_public": "BPBietkQRxou-lWOYLRHqzdPJQ7KSdrga84zwkesoy2o1SIhr1zQJSU8-1IRPNMVPrXLN56XdrPV0vRISrhKxCY",
+ "vapid_sub": "https://melkerakerstrom.github.io",
  "ntfy_registrering": "mnc-reg-0368934dd314b7dcd9df8c5e",
  "data_url": null,
  "data_branch": "data",

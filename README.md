@@ -52,15 +52,17 @@ Per affär skalas ned när S&P 500 är mer volatilt än nivåns mål. Stop loss 
 aktien stänger på eller under köpkurs − 4 × ATR(14). Take profit: första stängning över föregående dags högsta.
 Tidsgräns: 10 handelsdagar. Hävstång per affär: ingen (inget kvalitetsmått klarade testet).
 
-## Hemligheter (Settings → Secrets and variables → Actions)
+## Hemlighet (Settings → Secrets and variables → Actions)
 
 | Namn | Innehåll |
 |---|---|
 | `MNC_FAMILJEKOD` | Familjekoden (samma som skrivs in i appen) |
-| `MNC_VAPID_PRIVATE` | Privat VAPID-nyckel för Web Push |
+
+Notisnyckeln (VAPID) härleds ur familjekoden (`motor/krypto.py: vapid_fran_kod`); den publika delen står i
+`docs/config.js` och `config/app.json`. En egen nyckel kan ges i hemligheten `MNC_VAPID_PRIVATE`.
 
 Byt inte familjekod utan att samtidigt kryptera om `tillstand.json` och `senaste.json` på grenen `data` med den nya
-koden (`motor/krypto.py`), annars kan motorn inte läsa modellportföljerna.
+koden och uppdatera den publika notisnyckeln (`motor/krypto.py`). Alla telefoner måste då slå på notiser igen.
 
 ## Köra lokalt
 

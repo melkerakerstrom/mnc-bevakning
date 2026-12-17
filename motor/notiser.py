@@ -136,8 +136,25 @@ def hantera(M, data):
     M.st["notiser"]["skickade"] = sorted(skickade)[-800:]
 
 
+_VAPID = {}
+
+
+def vapid_nyckel():
+    """MNC_VAPID_PRIVATE om den finns, annars härledd ur familjekoden (krypto.vapid_fran_kod)."""
+    if "k" not in _VAPID:
+        from .kor import APPCFG
+        priv = os.environ.get("MNC_VAPID_PRIVATE") or None
+        kod = os.environ.get("MNC_FAMILJEKOD")
+        if not priv and kod:
+            priv, pub = krypto.vapid_fran_kod(kod, APPCFG["salt"])
+            if pub != APPCFG.get("vapid_public"):
+                print("  VARNING: notisnyckeln från familjekoden matchar inte vapid_public i config/app.json")
+        _VAPID["k"] = priv
+    return _VAPID["k"]
+
+
 def skicka(M, p, rubrik, text, url="./"):
-    priv = os.environ.get("MNC_VAPID_PRIVATE")
+    priv = vapid_nyckel()
     if not priv:
         print("  (notis ej skickad, ingen VAPID-nyckel)", rubrik, "|", text)
         return False
