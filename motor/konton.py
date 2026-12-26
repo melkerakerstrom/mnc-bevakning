@@ -181,6 +181,9 @@ def _post(p, typ):
         h = p.get("halv_sald")
         if isinstance(h, dict) and _tal(h.get("kurs")):
             ut["halv_sald"] = dict(dag=_str(h.get("dag"), 10), kurs=_tal(h.get("kurs")), antal=_tal(h.get("antal"), 0, 1e8))
+        v = p.get("vid_mal")                                                # Granskaren 1.5: valet när målet nåddes
+        if isinstance(v, dict) and v.get("val") in ("golv", "plan") and _DAG.match(str(v.get("dag", ""))):
+            ut["vid_mal"] = dict(val=v["val"], dag=v["dag"])
         return ut if ut["kop_kurs"] and ut["kop_dag"] else None
     if typ == "order":
         ut.update(order_kurs=_tal(p.get("order_kurs")), lagd_dag=_str(p.get("lagd_dag"), 10))
@@ -382,7 +385,7 @@ def besked_order(o, data):
 
 
 def _motor(R, namn, poster):
-    """Motorns egna besked från personens köpkurs och köpdag (Granskaren 1.4). Ett läge 'saknas' lämnas åt reserven."""
+    """Motorns egna besked från personens köpkurs och köpdag (Granskaren 1.4 och senare). Ett läge 'saknas' lämnas åt reserven."""
     fn = getattr(R, namn, None)
     if not fn or not poster:
         return [None] * len(poster)

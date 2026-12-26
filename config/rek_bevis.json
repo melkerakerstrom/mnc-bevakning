@@ -398,68 +398,402 @@
   ],
   "krav": 11,
   "klarade": 10,
-  "trigger": [
+  "mal": [
    {
     "lista": "medel",
-    "svangningar": 3,
-    "andel": 0.5,
-    "nadd": 0.174,
-    "av_tio": "två",
-    "chans": [
-     [
-      0.45,
-      0.24
-     ],
-     [
-      0.65,
-      0.18
-     ],
-     [
-      0.8,
-      0.15
-     ],
-     [
-      9,
-      0.14
-     ]
+    "nadd": 0.463,
+    "av_tio": "fem",
+    "vanlig": [
+     0.177,
+     0.2,
+     0.227
     ],
-    "kostnad": -0.4,
-    "vanlig_niva": 0.61,
-    "hogre_sen": 0.59,
-    "antal": 25247,
-    "jamnare": 0.12,
-    "lagre_niva_kostnad": -0.8
+    "antal": 26124,
+    "val": {
+     "alla": {
+      "n": 27885,
+      "plan": {
+       "snitt": 0.312,
+       "vinst": 0.802,
+       "upp50": 0.235,
+       "upp100": 0.057,
+       "dagar": 227
+      },
+      "golv": {
+       "snitt": 0.281,
+       "vinst": 0.947,
+       "upp50": 0.19,
+       "upp100": 0.048,
+       "dagar": 184
+      },
+      "ta": {
+       "snitt": 0.202,
+       "vinst": 0.999,
+       "upp50": 0.002,
+       "upp100": 0.0,
+       "dagar": 80
+      }
+     },
+     "stark": {
+      "n": 16463,
+      "plan": {
+       "snitt": 0.342,
+       "vinst": 0.772,
+       "upp50": 0.282,
+       "upp100": 0.077,
+       "dagar": 225
+      },
+      "golv": {
+       "snitt": 0.303,
+       "vinst": 0.941,
+       "upp50": 0.223,
+       "upp100": 0.064,
+       "dagar": 175
+      },
+      "ta": {
+       "snitt": 0.209,
+       "vinst": 0.999,
+       "upp50": 0.002,
+       "upp100": 0.0,
+       "dagar": 64
+      }
+     },
+     "ovrig": {
+      "n": 11422,
+      "plan": {
+       "snitt": 0.268,
+       "vinst": 0.846,
+       "upp50": 0.167,
+       "upp100": 0.029,
+       "dagar": 229
+      },
+      "golv": {
+       "snitt": 0.248,
+       "vinst": 0.955,
+       "upp50": 0.144,
+       "upp100": 0.025,
+       "dagar": 198
+      },
+      "ta": {
+       "snitt": 0.191,
+       "vinst": 0.998,
+       "upp50": 0.0,
+       "upp100": 0.0,
+       "dagar": 102
+      }
+     }
+    },
+    "prov": [
+     {
+      "marknad": "Norden",
+      "satt": [
+       {
+        "id": "behall",
+        "namn": "Behåll till säljdagen",
+        "per_ar": 19.0,
+        "vinst": 52,
+        "upp100": 3.8,
+        "snitt": 14.0
+       },
+       {
+        "id": "golv",
+        "namn": "Skydda vinsten med ett golv",
+        "per_ar": 18.3,
+        "vinst": 60,
+        "upp100": 3.0,
+        "snitt": 11.5
+       },
+       {
+        "id": "starka",
+        "namn": "Behåll bara de starkaste",
+        "per_ar": 19.6,
+        "vinst": 56,
+        "upp100": 2.4,
+        "snitt": 10.8
+       },
+       {
+        "id": "salj",
+        "namn": "Sälj alltid vid målet",
+        "per_ar": 16.6,
+        "vinst": 63,
+        "upp100": 0.0,
+        "snitt": 5.4
+       }
+      ]
+     },
+     {
+      "marknad": "Åtta andra börser i Europa",
+      "satt": [
+       {
+        "id": "behall",
+        "namn": "Behåll till säljdagen",
+        "per_ar": 14.9,
+        "vinst": 54,
+        "upp100": 3.1,
+        "snitt": 12.3
+       },
+       {
+        "id": "golv",
+        "namn": "Skydda vinsten med ett golv",
+        "per_ar": 14.4,
+        "vinst": 60,
+        "upp100": 2.7,
+        "snitt": 10.8
+       },
+       {
+        "id": "starka",
+        "namn": "Behåll bara de starkaste",
+        "per_ar": 14.8,
+        "vinst": 57,
+        "upp100": 2.5,
+        "snitt": 10.1
+       },
+       {
+        "id": "salj",
+        "namn": "Sälj alltid vid målet",
+        "per_ar": 13.3,
+        "vinst": 62,
+        "upp100": 0.0,
+        "snitt": 5.0
+       }
+      ]
+     },
+     {
+      "marknad": "USA",
+      "satt": [
+       {
+        "id": "behall",
+        "namn": "Behåll till säljdagen",
+        "per_ar": 9.5,
+        "vinst": 46,
+        "upp100": 2.8,
+        "snitt": 7.3
+       },
+       {
+        "id": "golv",
+        "namn": "Skydda vinsten med ett golv",
+        "per_ar": 9.4,
+        "vinst": 54,
+        "upp100": 2.3,
+        "snitt": 5.7
+       },
+       {
+        "id": "starka",
+        "namn": "Behåll bara de starkaste",
+        "per_ar": 8.9,
+        "vinst": 49,
+        "upp100": 2.1,
+        "snitt": 6.0
+       },
+       {
+        "id": "salj",
+        "namn": "Sälj alltid vid målet",
+        "per_ar": 8.9,
+        "vinst": 57,
+        "upp100": 0.0,
+        "snitt": 3.1
+       }
+      ]
+     }
+    ]
    },
    {
     "lista": "kort",
-    "svangningar": 3,
-    "andel": 0.5,
-    "nadd": 0.305,
-    "av_tio": "tre",
-    "chans": [
-     [
-      0.45,
-      0.35
-     ],
-     [
-      0.65,
-      0.28
-     ],
-     [
-      0.8,
-      0.27
-     ],
-     [
-      9,
-      0.2
-     ]
+    "nadd": 0.465,
+    "av_tio": "fem",
+    "vanlig": [
+     0.121,
+     0.149,
+     0.188
     ],
-    "kostnad": -1.1,
-    "vanlig_niva": 0.47,
-    "hogre_sen": 0.61,
-    "antal": 5353,
-    "jamnare": 0.2,
-    "lagre_niva_kostnad": -1.7
+    "antal": 5613,
+    "val": {
+     "alla": {
+      "n": 6717,
+      "plan": {
+       "snitt": 0.291,
+       "vinst": 0.741,
+       "upp50": 0.239,
+       "upp100": 0.069,
+       "dagar": 204
+      },
+      "golv": {
+       "snitt": 0.239,
+       "vinst": 0.915,
+       "upp50": 0.17,
+       "upp100": 0.053,
+       "dagar": 149
+      },
+      "ta": {
+       "snitt": 0.154,
+       "vinst": 0.997,
+       "upp50": 0.001,
+       "upp100": 0.0,
+       "dagar": 58
+      }
+     },
+     "stark": {
+      "n": 4640,
+      "plan": {
+       "snitt": 0.32,
+       "vinst": 0.729,
+       "upp50": 0.272,
+       "upp100": 0.084,
+       "dagar": 203
+      },
+      "golv": {
+       "snitt": 0.26,
+       "vinst": 0.912,
+       "upp50": 0.191,
+       "upp100": 0.064,
+       "dagar": 143
+      },
+      "ta": {
+       "snitt": 0.161,
+       "vinst": 0.998,
+       "upp50": 0.002,
+       "upp100": 0.0,
+       "dagar": 50
+      }
+     },
+     "ovrig": {
+      "n": 2077,
+      "plan": {
+       "snitt": 0.227,
+       "vinst": 0.768,
+       "upp50": 0.165,
+       "upp100": 0.035,
+       "dagar": 205
+      },
+      "golv": {
+       "snitt": 0.194,
+       "vinst": 0.92,
+       "upp50": 0.124,
+       "upp100": 0.026,
+       "dagar": 161
+      },
+      "ta": {
+       "snitt": 0.138,
+       "vinst": 0.995,
+       "upp50": 0.001,
+       "upp100": 0.0,
+       "dagar": 77
+      }
+     }
+    },
+    "prov": [
+     {
+      "marknad": "Norden",
+      "satt": [
+       {
+        "id": "behall",
+        "namn": "Behåll till säljdagen",
+        "per_ar": 19.0,
+        "vinst": 54,
+        "upp100": 4.1,
+        "snitt": 15.9
+       },
+       {
+        "id": "golv",
+        "namn": "Skydda vinsten med ett golv",
+        "per_ar": 19.3,
+        "vinst": 66,
+        "upp100": 3.0,
+        "snitt": 11.8
+       },
+       {
+        "id": "starka",
+        "namn": "Behåll bara de starkaste",
+        "per_ar": 20.8,
+        "vinst": 60,
+        "upp100": 2.7,
+        "snitt": 12.4
+       },
+       {
+        "id": "salj",
+        "namn": "Sälj alltid vid målet",
+        "per_ar": 20.9,
+        "vinst": 72,
+        "upp100": 0.0,
+        "snitt": 5.8
+       }
+      ]
+     },
+     {
+      "marknad": "Åtta andra börser i Europa",
+      "satt": [
+       {
+        "id": "behall",
+        "namn": "Behåll till säljdagen",
+        "per_ar": 22.6,
+        "vinst": 55,
+        "upp100": 5.3,
+        "snitt": 16.6
+       },
+       {
+        "id": "golv",
+        "namn": "Skydda vinsten med ett golv",
+        "per_ar": 19.8,
+        "vinst": 65,
+        "upp100": 4.3,
+        "snitt": 12.6
+       },
+       {
+        "id": "starka",
+        "namn": "Behåll bara de starkaste",
+        "per_ar": 22.5,
+        "vinst": 60,
+        "upp100": 4.1,
+        "snitt": 13.7
+       },
+       {
+        "id": "salj",
+        "namn": "Sälj alltid vid målet",
+        "per_ar": 17.5,
+        "vinst": 70,
+        "upp100": 0.0,
+        "snitt": 4.7
+       }
+      ]
+     },
+     {
+      "marknad": "USA",
+      "satt": [
+       {
+        "id": "behall",
+        "namn": "Behåll till säljdagen",
+        "per_ar": 8.0,
+        "vinst": 45,
+        "upp100": 3.6,
+        "snitt": 7.5
+       },
+       {
+        "id": "golv",
+        "namn": "Skydda vinsten med ett golv",
+        "per_ar": 7.9,
+        "vinst": 56,
+        "upp100": 2.7,
+        "snitt": 5.1
+       },
+       {
+        "id": "starka",
+        "namn": "Behåll bara de starkaste",
+        "per_ar": 8.0,
+        "vinst": 49,
+        "upp100": 2.7,
+        "snitt": 6.0
+       },
+       {
+        "id": "salj",
+        "namn": "Sälj alltid vid målet",
+        "per_ar": 5.5,
+        "vinst": 61,
+        "upp100": 0.0,
+        "snitt": 1.8
+       }
+      ]
+     }
+    ]
    }
   ]
  },
@@ -1212,35 +1546,207 @@
      "upp": 0.572
     }
    },
-   "trigger": {
-    "svangningar": 3,
-    "andel": 0.5,
-    "nadd": 0.174,
-    "av_tio": "två",
-    "chans": [
-     [
-      0.45,
-      0.24
-     ],
-     [
-      0.65,
-      0.18
-     ],
-     [
-      0.8,
-      0.15
-     ],
-     [
-      9,
-      0.14
-     ]
+   "mal": {
+    "koef": [
+     -1.1957,
+     0.0753,
+     0.2654
     ],
-    "kostnad": -0.4,
-    "vanlig_niva": 0.61,
-    "hogre_sen": 0.59,
-    "antal": 25247,
-    "jamnare": 0.12,
-    "lagre_niva_kostnad": -0.8
+    "nadd": 0.463,
+    "av_tio": "fem",
+    "vanlig": [
+     0.177,
+     0.2,
+     0.227
+    ],
+    "antal": 26124,
+    "val": {
+     "alla": {
+      "n": 27885,
+      "plan": {
+       "snitt": 0.312,
+       "vinst": 0.802,
+       "upp50": 0.235,
+       "upp100": 0.057,
+       "dagar": 227
+      },
+      "golv": {
+       "snitt": 0.281,
+       "vinst": 0.947,
+       "upp50": 0.19,
+       "upp100": 0.048,
+       "dagar": 184
+      },
+      "ta": {
+       "snitt": 0.202,
+       "vinst": 0.999,
+       "upp50": 0.002,
+       "upp100": 0.0,
+       "dagar": 80
+      }
+     },
+     "stark": {
+      "n": 16463,
+      "plan": {
+       "snitt": 0.342,
+       "vinst": 0.772,
+       "upp50": 0.282,
+       "upp100": 0.077,
+       "dagar": 225
+      },
+      "golv": {
+       "snitt": 0.303,
+       "vinst": 0.941,
+       "upp50": 0.223,
+       "upp100": 0.064,
+       "dagar": 175
+      },
+      "ta": {
+       "snitt": 0.209,
+       "vinst": 0.999,
+       "upp50": 0.002,
+       "upp100": 0.0,
+       "dagar": 64
+      }
+     },
+     "ovrig": {
+      "n": 11422,
+      "plan": {
+       "snitt": 0.268,
+       "vinst": 0.846,
+       "upp50": 0.167,
+       "upp100": 0.029,
+       "dagar": 229
+      },
+      "golv": {
+       "snitt": 0.248,
+       "vinst": 0.955,
+       "upp50": 0.144,
+       "upp100": 0.025,
+       "dagar": 198
+      },
+      "ta": {
+       "snitt": 0.191,
+       "vinst": 0.998,
+       "upp50": 0.0,
+       "upp100": 0.0,
+       "dagar": 102
+      }
+     }
+    },
+    "prov": [
+     {
+      "marknad": "Norden",
+      "satt": [
+       {
+        "id": "behall",
+        "namn": "Behåll till säljdagen",
+        "per_ar": 19.0,
+        "vinst": 52,
+        "upp100": 3.8,
+        "snitt": 14.0
+       },
+       {
+        "id": "golv",
+        "namn": "Skydda vinsten med ett golv",
+        "per_ar": 18.3,
+        "vinst": 60,
+        "upp100": 3.0,
+        "snitt": 11.5
+       },
+       {
+        "id": "starka",
+        "namn": "Behåll bara de starkaste",
+        "per_ar": 19.6,
+        "vinst": 56,
+        "upp100": 2.4,
+        "snitt": 10.8
+       },
+       {
+        "id": "salj",
+        "namn": "Sälj alltid vid målet",
+        "per_ar": 16.6,
+        "vinst": 63,
+        "upp100": 0.0,
+        "snitt": 5.4
+       }
+      ]
+     },
+     {
+      "marknad": "Åtta andra börser i Europa",
+      "satt": [
+       {
+        "id": "behall",
+        "namn": "Behåll till säljdagen",
+        "per_ar": 14.9,
+        "vinst": 54,
+        "upp100": 3.1,
+        "snitt": 12.3
+       },
+       {
+        "id": "golv",
+        "namn": "Skydda vinsten med ett golv",
+        "per_ar": 14.4,
+        "vinst": 60,
+        "upp100": 2.7,
+        "snitt": 10.8
+       },
+       {
+        "id": "starka",
+        "namn": "Behåll bara de starkaste",
+        "per_ar": 14.8,
+        "vinst": 57,
+        "upp100": 2.5,
+        "snitt": 10.1
+       },
+       {
+        "id": "salj",
+        "namn": "Sälj alltid vid målet",
+        "per_ar": 13.3,
+        "vinst": 62,
+        "upp100": 0.0,
+        "snitt": 5.0
+       }
+      ]
+     },
+     {
+      "marknad": "USA",
+      "satt": [
+       {
+        "id": "behall",
+        "namn": "Behåll till säljdagen",
+        "per_ar": 9.5,
+        "vinst": 46,
+        "upp100": 2.8,
+        "snitt": 7.3
+       },
+       {
+        "id": "golv",
+        "namn": "Skydda vinsten med ett golv",
+        "per_ar": 9.4,
+        "vinst": 54,
+        "upp100": 2.3,
+        "snitt": 5.7
+       },
+       {
+        "id": "starka",
+        "namn": "Behåll bara de starkaste",
+        "per_ar": 8.9,
+        "vinst": 49,
+        "upp100": 2.1,
+        "snitt": 6.0
+       },
+       {
+        "id": "salj",
+        "namn": "Sälj alltid vid målet",
+        "per_ar": 8.9,
+        "vinst": 57,
+        "upp100": 0.0,
+        "snitt": 3.1
+       }
+      ]
+     }
+    ]
    }
   },
   "kort": {
@@ -1494,35 +2000,207 @@
      "upp": 0.577
     }
    },
-   "trigger": {
-    "svangningar": 3,
-    "andel": 0.5,
-    "nadd": 0.305,
-    "av_tio": "tre",
-    "chans": [
-     [
-      0.45,
-      0.35
-     ],
-     [
-      0.65,
-      0.28
-     ],
-     [
-      0.8,
-      0.27
-     ],
-     [
-      9,
-      0.2
-     ]
+   "mal": {
+    "koef": [
+     -1.2255,
+     0.3188,
+     0.2861
     ],
-    "kostnad": -1.1,
-    "vanlig_niva": 0.47,
-    "hogre_sen": 0.61,
-    "antal": 5353,
-    "jamnare": 0.2,
-    "lagre_niva_kostnad": -1.7
+    "nadd": 0.465,
+    "av_tio": "fem",
+    "vanlig": [
+     0.121,
+     0.149,
+     0.188
+    ],
+    "antal": 5613,
+    "val": {
+     "alla": {
+      "n": 6717,
+      "plan": {
+       "snitt": 0.291,
+       "vinst": 0.741,
+       "upp50": 0.239,
+       "upp100": 0.069,
+       "dagar": 204
+      },
+      "golv": {
+       "snitt": 0.239,
+       "vinst": 0.915,
+       "upp50": 0.17,
+       "upp100": 0.053,
+       "dagar": 149
+      },
+      "ta": {
+       "snitt": 0.154,
+       "vinst": 0.997,
+       "upp50": 0.001,
+       "upp100": 0.0,
+       "dagar": 58
+      }
+     },
+     "stark": {
+      "n": 4640,
+      "plan": {
+       "snitt": 0.32,
+       "vinst": 0.729,
+       "upp50": 0.272,
+       "upp100": 0.084,
+       "dagar": 203
+      },
+      "golv": {
+       "snitt": 0.26,
+       "vinst": 0.912,
+       "upp50": 0.191,
+       "upp100": 0.064,
+       "dagar": 143
+      },
+      "ta": {
+       "snitt": 0.161,
+       "vinst": 0.998,
+       "upp50": 0.002,
+       "upp100": 0.0,
+       "dagar": 50
+      }
+     },
+     "ovrig": {
+      "n": 2077,
+      "plan": {
+       "snitt": 0.227,
+       "vinst": 0.768,
+       "upp50": 0.165,
+       "upp100": 0.035,
+       "dagar": 205
+      },
+      "golv": {
+       "snitt": 0.194,
+       "vinst": 0.92,
+       "upp50": 0.124,
+       "upp100": 0.026,
+       "dagar": 161
+      },
+      "ta": {
+       "snitt": 0.138,
+       "vinst": 0.995,
+       "upp50": 0.001,
+       "upp100": 0.0,
+       "dagar": 77
+      }
+     }
+    },
+    "prov": [
+     {
+      "marknad": "Norden",
+      "satt": [
+       {
+        "id": "behall",
+        "namn": "Behåll till säljdagen",
+        "per_ar": 19.0,
+        "vinst": 54,
+        "upp100": 4.1,
+        "snitt": 15.9
+       },
+       {
+        "id": "golv",
+        "namn": "Skydda vinsten med ett golv",
+        "per_ar": 19.3,
+        "vinst": 66,
+        "upp100": 3.0,
+        "snitt": 11.8
+       },
+       {
+        "id": "starka",
+        "namn": "Behåll bara de starkaste",
+        "per_ar": 20.8,
+        "vinst": 60,
+        "upp100": 2.7,
+        "snitt": 12.4
+       },
+       {
+        "id": "salj",
+        "namn": "Sälj alltid vid målet",
+        "per_ar": 20.9,
+        "vinst": 72,
+        "upp100": 0.0,
+        "snitt": 5.8
+       }
+      ]
+     },
+     {
+      "marknad": "Åtta andra börser i Europa",
+      "satt": [
+       {
+        "id": "behall",
+        "namn": "Behåll till säljdagen",
+        "per_ar": 22.6,
+        "vinst": 55,
+        "upp100": 5.3,
+        "snitt": 16.6
+       },
+       {
+        "id": "golv",
+        "namn": "Skydda vinsten med ett golv",
+        "per_ar": 19.8,
+        "vinst": 65,
+        "upp100": 4.3,
+        "snitt": 12.6
+       },
+       {
+        "id": "starka",
+        "namn": "Behåll bara de starkaste",
+        "per_ar": 22.5,
+        "vinst": 60,
+        "upp100": 4.1,
+        "snitt": 13.7
+       },
+       {
+        "id": "salj",
+        "namn": "Sälj alltid vid målet",
+        "per_ar": 17.5,
+        "vinst": 70,
+        "upp100": 0.0,
+        "snitt": 4.7
+       }
+      ]
+     },
+     {
+      "marknad": "USA",
+      "satt": [
+       {
+        "id": "behall",
+        "namn": "Behåll till säljdagen",
+        "per_ar": 8.0,
+        "vinst": 45,
+        "upp100": 3.6,
+        "snitt": 7.5
+       },
+       {
+        "id": "golv",
+        "namn": "Skydda vinsten med ett golv",
+        "per_ar": 7.9,
+        "vinst": 56,
+        "upp100": 2.7,
+        "snitt": 5.1
+       },
+       {
+        "id": "starka",
+        "namn": "Behåll bara de starkaste",
+        "per_ar": 8.0,
+        "vinst": 49,
+        "upp100": 2.7,
+        "snitt": 6.0
+       },
+       {
+        "id": "salj",
+        "namn": "Sälj alltid vid målet",
+        "per_ar": 5.5,
+        "vinst": 61,
+        "upp100": 0.0,
+        "snitt": 1.8
+       }
+      ]
+     }
+    ]
    }
   }
  }

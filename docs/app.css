@@ -653,3 +653,16 @@ details.utf>summary:active,details.mer>summary:active,.f-det>summary:active{back
 /* växeln: lika breda delar oavsett antal (två eller tre) */
 .vaxel{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
 .vaxel button{padding:9px 4px;white-space:nowrap;letter-spacing:-.01em}
+/* Granskaren 1.5: de tre valen när målet är nått */
+.mal-val{display:grid;gap:8px;margin:12px 0 4px}
+.mal-knapp{display:grid;gap:4px;width:100%;text-align:left;padding:12px 14px;border-radius:14px;background:var(--surface-2);border:1px solid transparent;color:var(--ink);font:inherit;cursor:pointer}
+div.mal-knapp{cursor:default}
+.mal-knapp .mal-rub{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mal-knapp b{font-size:17px;font-weight:650}
+.mal-knapp span{font-size:15px;line-height:1.4}
+.mal-knapp small{font-size:13.5px;color:var(--muted);line-height:1.35}
+.mal-knapp em{font-style:normal;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--kop-bg);color:var(--kop);white-space:nowrap}
+.mal-knapp.vald{border-color:var(--kop);background:var(--kop-bg)}
+button.mal-knapp:active{transform:scale(.985)}
+.rek-beslut .mal-val{margin-bottom:0}
+.rek-beslut p.liten{font-size:13.5px;color:var(--muted);margin-top:8px}

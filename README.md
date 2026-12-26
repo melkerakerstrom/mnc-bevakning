@@ -99,9 +99,11 @@ per innehav och köporder efter kvällens listor, skickar push och mejl när ett
 fil `konto/<id>.json` krypterad med personens egen nyckel. Med koden går kontot att hämta till en ny telefon. Mejl
 skickas från en egen adress när hemligheten `MNC_MEJL` ("adress app-lösenord") finns, annars bara push. Nivåer som
 räknas på personens egen köpkurs (säljtrigger, nödbroms) kommer från motorn, aldrig från appen. Från Granskaren 1.4 räknar motorn beskeden med
-`R.innehav_besked` och `R.order_besked` (egen köpkurs och köpdag, säljtrigger för Mellannivå och Raketer, nödbroms,
+`R.innehav_besked` och `R.order_besked` (egen köpkurs och köpdag, mål för Mellannivå och Raketer, golv, nödbroms,
 säljdag och förlängning) och notiserna skickas en gång per `handelse`. Innehavets `antal` är det ursprungliga köpet;
-sålda aktier samlas i `halv_sald`. Köpnotiser skickas bara för `toppval`.
+sålda aktier samlas i `halv_sald`. Köpnotiser skickas bara för `toppval`. Från 1.5 är målet en signal, inte en
+försäljning: när det nås (`lage: mal`) väljer personen Skydda vinsten (`vid_mal.val = golv`), Behåll hela vägen
+(`plan`) eller Ta vinsten (sälj allt), och valet skickas med innehavet.
 
 **Ferrarimålet:** under Portföljer finns en växel till Ferrarimålet, som räknar hur länge det tar tills kapitalet räcker
 till en begagnad Ferrari 812 Superfast. Strategiernas backtestade månader (aug 2001–dec 2026) räknas om till kronor med

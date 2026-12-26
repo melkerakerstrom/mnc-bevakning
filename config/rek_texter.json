@@ -44,7 +44,7 @@
  },
  "handla": {
   "rubrik": "Så handlar du",
-  "ingress": "Varje aktie har en köpsignal, ett bra ingångspris, en säljdag och ett säkerhetsbetyg. Mellannivån och raketerna har också en säljtrigger. Reglerna togs fram på nordiska aktier och prövades sedan på åtta andra börser. Tio av elva krav höll. Det elfte, att sälja en aktie i förtid när den tappar styrka, föll och används inte.",
+  "ingress": "Varje aktie har en köpsignal, ett bra ingångspris, en säljdag och ett säkerhetsbetyg. Mellannivån och raketerna har också ett mål, där du får en signal om att ta hem vinst. Reglerna togs fram på nordiska aktier och prövades sedan på åtta andra börser. Tio av elva krav höll. Det elfte, att sälja en aktie i förtid när den tappar styrka, föll och används inte.",
   "punkter": [
    [
     "Köp nu",
@@ -63,12 +63,20 @@
     "Är aktien fortfarande stark behåller du den. Starka aktier på mellannivån gick 2,2 % bättre än börsen nästa halvår, svaga 0,8 % sämre."
    ],
    [
-    "Säljtrigger",
-    "När kursen når triggern säljer du hälften och tar hem vinsten. Resten behåller du till säljdagen. Nivån sätts efter hur mycket aktien brukar svänga, ofta omkring 60 % upp på mellannivån och 45 % på raketerna."
+    "Målet",
+    "Så högt som en liknande aktie brukar nå mellan köpdagen och säljdagen, ofta 12 till 19 % upp för raketer och 18 till 23 % på mellannivån. Ungefär hälften når dit. Då får du en signal och tre val."
    ],
    [
-    "Vad triggern kostar",
-    "Den gör resultatet jämnare men sänker snittet lite: som mest 1,1 % per raket och 0,4 % på mellannivån. De största vinnarna fortsätter ofta uppåt, sex av tio raketer som nått triggern stod högre när tiden var ute. Därför säljer du bara hälften."
+    "Skydda vinsten",
+    "Du behåller aktien men säljer om den faller tillbaka under ett golv strax över din köpkurs. Av 100 raketer som nått målet slutade 92 med vinst, och de som fortsatte långt fick fortsätta. Priset är lägre avkastning ibland: europeiska raketer gav 2,8 % mindre om året, i de andra proven skilde det högst 0,7 %."
+   ],
+   [
+    "Behåll hela vägen",
+    "Högst vinst i snitt, +29 % för raketer som nått målet mot +24 % med golv. Men 26 av 100 föll tillbaka till förlust."
+   ],
+   [
+    "Ta vinsten",
+    "Säkrast för stunden men dyrast i längden. Den som alltid sålde raketer vid målet och köpte nästa fick 17,5 % om året på åtta börser, mot 22,6 % för den som behöll. De få som stiger riktigt mycket gör störst skillnad."
    ],
    [
     "Nödbroms",
@@ -143,7 +151,7 @@
   "gor": [
    "Köp flera, helst alla tio.",
    "Behåll i sex månader även om kursen gungar, och längre om aktien fortfarande är stark.",
-   "Når kursen säljtriggern säljer du hälften och tar hem vinsten.",
+   "Når kursen målet får du en signal. Då väljer du om du vill skydda vinsten, behålla hela vägen eller ta vinsten.",
    "Listan görs om första handelsdagen varje månad."
   ],
   "chans_text": "Efter sex månader hade 59 % stigit, mot 53 % av alla nordiska aktier. 30 % steg minst 20 % och 14 % föll minst 20 %.",
@@ -161,7 +169,7 @@
   "gor": [
    "Köp före sista köpdag, sedan är signalen för gammal.",
    "Sälj efter tre månader om aktien inte längre är stark. Är den det behåller du tre månader till.",
-   "Når kursen säljtriggern säljer du hälften och tar hem vinsten.",
+   "Når kursen målet får du en signal. Då väljer du om du vill skydda vinsten, behålla hela vägen eller ta vinsten.",
    "Satsa lite på varje. Vinsten kommer från några få som stiger mycket."
   ],
   "chans_text": "Efter tre månader hade 58 % av de starka och 55 % av de svagare signalerna stigit. Så ungefär fyra av tio går back. 21 % av de starka steg minst 20 % och 10 % föll minst 20 %.",

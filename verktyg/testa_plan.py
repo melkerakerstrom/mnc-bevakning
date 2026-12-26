@@ -32,12 +32,14 @@ def kor(l, bana, lagsta=None, hogsta=None, steg=1, slut=N, rang=.9):
     p = dict(lista=l, s="X", signal=str(IX[SIG].date()), listad=str(IX[SIG].date()), status="ny", kop_dag=None, v=1.0, b=1.0, rang=rang)
     st = dict(poster=[p], version=R.VERSION, start="2024-01-01")
     u = pd.DataFrame(dict(namn=A.columns, bors="Stockholm", avanza=1.0), A.columns)
+    hel = dict(R.signaler(A, A, A * 0 + 1e6, False), lag=lag, hog=hog)      # allt i signaler() ser bara bakåt, så en dag i taget är samma sak som att klippa
+    n = SIG + 40
+    for k, v in R.signaler(A.iloc[:n + 1], A.iloc[:n + 1], A.iloc[:n + 1] * 0 + 1e6, False).items():
+        pd.testing.assert_frame_equal(v, hel[k].iloc[:n + 1]) if isinstance(v, pd.DataFrame) else pd.testing.assert_series_equal(v, hel[k].iloc[:n + 1], check_freq=False)
     for n in list(range(SIG, slut, steg)) + [slut - 1]:
         g = R.Granskning.__new__(R.Granskning)
         g.u, g.st, g.B = u, st, R._json("rek_bevis.json")
-        a = A.iloc[:n + 1]
-        m = R.signaler(a, a, a * 0 + 1e6, False)
-        g.mat = {"Stockholm": dict(m, lag=lag.iloc[:n + 1], hog=hog.iloc[:n + 1])}
+        g.mat = {"Stockholm": {k: v.iloc[:n + 1] for k, v in hel.items()}}
         g.folj_upp()
     s60 = float(np.log(A.X).diff().rolling(60, min_periods=45).std().iloc[SIG])
     return p, s60, A.X
@@ -76,18 +78,29 @@ for steg in (1, 3):                                            # samma svar oavs
     # 7. långsiktig och stark: förlängs ett halvår efter dag 252
     p, _, _ = kor("lang", lambda k: 1.002 ** k, steg=steg)
     assert p.get("forlangd", 0) >= 1 and p["status"] == "aktiv", p
-    # 8. säljtrigger: når nivån på dagens högsta dag 20, hälften säljs där och resten på säljdagen
-    p, s60, x = kor("kort", lambda k: 1 + .001 * k if k < 30 else 1.03 - .003 * (k - 30), hogsta={20: 200}, steg=steg)
-    assert p["halv"]["dag"] == str(IX[SIG + 20].date()) and p["ut_dag"] == str(IX[SIG + 64].date()), p
-    niva = round(3 * (s60 * float(np.log(x).diff().rolling(252, min_periods=200).std().iloc[SIG + 1]) * 63) ** .5, 2)
-    assert abs(p["trigger"] - niva) <= .011, (p["trigger"], niva)
-    lika(p["halv"]["kurs"], p["kop_kurs"] * (1 + p["trigger"]))
-    lika(R.utfall(p), .5 * p["trigger"] + .5 * (x.iloc[SIG + 64] / x.iloc[SIG + 1] - 1))
-    # 9. samma bana utan toppen: triggern nås aldrig. Långsiktiga har ingen trigger
-    p, _, x = kor("kort", lambda k: 1 + .001 * k if k < 30 else 1.03 - .003 * (k - 30), steg=steg)
-    assert "halv" not in p and abs(R.utfall(p) - p["v"] + 1) < 1e-12, p
+    # 8. målet: nås på dagens högsta dag 20. Listan behåller, målet flyttas från stängningen, golvet sätts på en fjärdedel av vinsten
+    ned = lambda k: 1 + .001 * k if k < 30 else 1.03 - .003 * (k - 30)  # noqa: E731
+    p, s60, x = kor("kort", ned, hogsta={20: 200}, steg=steg)
+    K, v = R._json("rek_bevis.json")["listor"]["kort"]["mal"]["koef"], [np.log(max(q * 252 ** .5, .08)) for q in (np.log(x).diff().iloc[SIG - 58:SIG + 2].std(), np.log(x).diff().iloc[SIG - 250:SIG + 2].std())]
+    q, h = np.exp(K[0] + K[1] * v[0] + K[2] * v[1]), p["malnadd"]
+    assert abs(p["mal"]["procent"] - q) <= .0051 and len(h) == 1 and h[0]["dag"] == str(IX[SIG + 20].date()) and p["ut_dag"] == str(IX[SIG + 64].date()), (p, q)
+    q = p["mal"]["procent"]
+    lika(h[0]["kurs"], R.jamnt(p["kop_kurs"] * (1 + q), np.ceil))
+    lika(p["mal"]["kurs"], R.jamnt(max(h[0]["kurs"], x.iloc[SIG + 20] * (1 + q * (44 / 63) ** .5)), np.ceil))
+    lika(p["mal"]["golv"], R.jamnt(p["kop_kurs"] * (1.007 + .25 * (h[0]["kurs"] / p["kop_kurs"] - 1))))
+    ut = next(k for k in range(20, 64) if x.iloc[SIG + k] < p["mal"]["golv"])
+    assert p["golv_ut"]["dag"] == str(IX[SIG + ut].date()), (p, ut)
+    lika(p["golv_ut"]["v"], x.iloc[SIG + ut] / p["kop_kurs"])
+    # 9. samma bana utan toppen: målet nås aldrig. Långsiktiga har inget mål
+    p, _, x = kor("kort", ned, steg=steg)
+    assert "malnadd" not in p and "golv_ut" not in p, p
     p, _, _ = kor("lang", lambda k: 1.002 ** k, steg=steg)
-    assert p["trigger"] is None and "halv" not in p, p
+    assert p["mal"] is None and "malnadd" not in p, p
+    # 10. en riktig raket: flera mål i rad, golvet höjs varje gång och bryts aldrig
+    p, _, x = kor("kort", lambda k: 1.01 ** k, steg=steg, slut=SIG + 100)
+    kurser = [h["kurs"] for h in p["malnadd"]]
+    assert len(kurser) >= 3 and kurser == sorted(kurser) and "golv_ut" not in p and p["status"] == "aktiv", p
+    lika(p["mal"]["golv"], R.jamnt(p["kop_kurs"] * (1.007 + .25 * (kurser[-1] / p["kop_kurs"] - 1))))
 for x, y in ((29.88, 29.8), (314.67, 314), (1.956, 1.95), (0.8149, .814), (1234, 1230)):
     lika(R.jamnt(x), y)
 lika(R.sakerhet(.02, .02)["poang"], round(100 / (1 + np.exp(.658 + 1.555 * np.log(.02 * 252 ** .5)))))
@@ -122,6 +135,7 @@ def granskning(bana, hog=None, lag=None, slut=200, splitar=(), l="medel", poster
     for k, v in (lag or {}).items():
         L.iloc[SIG + k, 0] = v / c[SIG + k]
     g = R.Granskning.__new__(R.Granskning)
+    g.B = R._json("rek_bevis.json")
     g.u, g.nu, g.akt = pd.DataFrame(dict(namn=A.columns, bors="Stockholm", valuta="SEK"), A.columns), dt.datetime(2030, 1, 1), {}
     g.mat = {"Stockholm": dict(R.signaler(A, A, A * 0 + 1e6, False), hog=H, lag=L)}
     ra = pd.DataFrame(dict(C=c, A=c), A.index)
@@ -132,21 +146,43 @@ def granskning(bana, hog=None, lag=None, slut=200, splitar=(), l="medel", poster
 
 
 D = lambda k: str(IX[SIG + k].date())  # noqa: E731
-inn = lambda **x: dict(dict(s="X", lista="medel", valuta="SEK", antal=11, kop_dag=D(0), kop_kurs=100.0, tp_procent=.5, halv_sald=None), **x)  # noqa: E731
+inn = lambda **x: dict(dict(s="X", lista="medel", valuta="SEK", antal=11, kop_dag=D(0), kop_kurs=100.0, tp_procent=None, halv_sald=None), **x)  # noqa: E731
 rad = lambda g, **x: R.innehav_besked([inn(**x)], g)[0]  # noqa: E731
 lugn = lambda k: 1 + .0002 * k  # noqa: E731
 b = rad(granskning(lugn, slut=50))
-assert b["lage"] == "behall" and b["trigger_kurs"] == 150 and b["trigger_antal"] == 5 and b["prova_dag"] == R.handelsdag(D(0), 126, "Stockholm") and b["handelse"] is None, b
-lika(b["utveckling"], .01), lika(b["varde"], 11 * 101), lika(b["broms_kurs"], 80, .01)
-# triggern räknas från den egna köpkursen, inte från listans
-b = rad(granskning(lugn, hog={30: 151}, slut=32))
-assert b["lage"] == "salj_halften" and b["handelse"] == f"trigger:{D(30)}" and "Sälj 5 av dina 11 aktier" in b["text"], b
-assert rad(granskning(lugn, hog={30: 151}, slut=32), kop_kurs=120.0)["lage"] == "behall"
-assert rad(granskning(lugn, hog={30: 151}, slut=60))["lage"] == "behall"                       # toppen var kort och kursen föll tillbaka: ordern ligger kvar
-b = rad(granskning(lugn, hog={30: 151}, slut=32), halv_sald=dict(dag=D(30), kurs=150, antal=5))
-assert b["lage"] == "behall" and b["antal"] == 6 and "Hälften är såld" in b["text"], b
-b = rad(granskning(lugn, hog={30: 151}, slut=32), antal=1)
-assert b["lage"] == "behall" and "ensam aktie" in b["text"], b
+mal = b["trigger_kurs"]                                          # det räknade målet för en aktie som svänger 2 % om dagen
+assert b["lage"] == "behall" and 112 < mal < 130 and b["golv_kurs"] is None and b["mal"]["nadd"] is None and b["prova_dag"] == R.handelsdag(D(0), 126, "Stockholm") and b["handelse"] is None, b
+lika(b["utveckling"], .01), lika(b["varde"], 11 * 101), lika(b["broms_kurs"], 80, .01), lika(mal, R.jamnt(100 * (1 + b["mal"]["procent"]), np.ceil))
+# målet räknas från den egna köpkursen, inte från listans. Signalen har tre val
+upp = lambda k: 1 + .003 * k  # noqa: E731
+b = rad(granskning(upp, hog={30: 151}, slut=32))
+n, golv = b["mal"]["nadd"], R.jamnt(100 * (1.007 + .25 * (mal / 100 - 1)))
+assert b["lage"] == "mal" and b["handelse"] == f"mal:{D(30)}" and n["kurs"] == mal and n["golv"] == b["golv_kurs"] == golv and [v["id"] for v in n["val"]] == ["golv", "plan", "ta"] and n["forslag"] == "golv", b
+lika(b["trigger_kurs"], R.jamnt(max(mal, 109 * (1 + b["mal"]["procent"] * (96 / 126) ** .5)), np.ceil))
+assert R._antal(11) not in b["text"] and "Välj" in b["text"], b
+b = rad(granskning(lugn, hog={30: 151}, slut=32))              # snuddar målet men stänger under golvet samma dag: sälj
+assert b["lage"] == "salj" and b["handelse"] == f"golv:{D(30)}" and b["mal"]["nadd"]["val"], b
+assert rad(granskning(lugn, hog={30: 151}, slut=32), kop_kurs=140.0)["mal"]["nadd"] is None
+# banan ligger kvar runt köpkursen, alltså under golvet: den som skyddar vinsten ska sälja, den som valt att behålla hela vägen inte
+topp = lambda k: 1 + .01 * k if k <= 30 else 1.3 - .02 * (k - 30) if k < 45 else 1.0  # noqa: E731
+b = rad(granskning(topp, slut=60))
+n, ut = b["mal"]["nadd"], next(k for k in range(30, 60) if 100 * topp(k) < b["golv_kurs"])
+assert b["lage"] == "salj" and b["typ"] == "golv" and b["handelse"] == f"golv:{D(ut)}" and b["salj_dag"] == R.handelsdag(D(60), 1, "Stockholm") and "Sälj dina 11 aktier" in b["text"], b
+lika(b["golv_kurs"], R.jamnt(100 * (1.007 + .25 * (n["kurs"] / 100 - 1))))
+b = rad(granskning(topp, slut=60), vid_mal=dict(val="plan", dag=D(28)))
+assert b["lage"] == "behall" and b["golv_kurs"] is None and "golvet" not in b["text"], b
+assert rad(granskning(topp, slut=60), vid_mal=dict(val="golv", dag=D(28)))["typ"] == "golv" and rad(granskning(topp, slut=60), vid_mal="plan")["lage"] == "behall"
+# har man valt syns inte frågan igen förrän nästa mål nås
+g = granskning(topp, slut=22)
+n = rad(g)["mal"]["nadd"]
+assert rad(g)["lage"] == "mal" and rad(g, vid_mal=dict(val="golv", dag=n["dag"]))["lage"] == "behall" and rad(g, vid_mal=dict(val="golv", dag=D(1)))["lage"] == "mal", n
+assert "golvet" in rad(g, vid_mal=dict(val="golv", dag=n["dag"]))["text"]
+# behölls aktien fast golvet bröts och kursen är tillbaka över målet gäller planen igen
+b = rad(granskning(lambda k: topp(k) if k < 60 else 1.32, slut=70))
+assert b["lage"] == "behall" and b["typ"] is None and b["golv_kurs"] == golv, b
+# procenten från köpet gäller om den hör till dagens regel, annars räknas målet om
+assert rad(granskning(lugn, slut=50), tp_procent=round(mal / 100 - 1, 2) + .02)["trigger_kurs"] > mal and rad(granskning(lugn, slut=50), tp_procent=1.14)["trigger_kurs"] == mal
+assert rad(granskning(lugn, slut=32), halv_sald=dict(dag=D(30), kurs=150, antal=5))["antal"] == 6
 assert rad(granskning(lugn, hog={30: 900}, slut=32), lista="lang")["trigger_kurs"] is None
 # nödbroms från den egna köpkursen, aldrig för raketer, och släpper om kursen hämtar sig
 fall = lambda k: 1 if k < 20 else .79  # noqa: E731
@@ -164,7 +200,7 @@ assert b["lage"] == "behall" and b["typ"] == "forlangd" and b["forlangd"] == 1 a
 # split 2:1 efter köpet: 11 aktier för 200 kr är 22 för 100. Har användaren redan räknat om ändras inget
 g = granskning(lugn, hog={30: 151}, slut=32, splitar=[(10, 2.0)])
 b, b2 = rad(g, kop_kurs=200.0), rad(g, kop_kurs=100.0, antal=22)
-assert b["split"] == 2 and b["trigger_kurs"] == 150 and b["antal"] == 22 and b["trigger_antal"] == 11 and b2["split"] is None and b2["trigger_kurs"] == 150 and b2["antal"] == 22, (b, b2)
+assert b["split"] == 2 and b["antal"] == 22 and b["mal"]["nadd"]["kurs"] == mal and b2["split"] is None and b2["mal"]["nadd"]["kurs"] == mal and b2["antal"] == 22 and b["golv_kurs"] == b2["golv_kurs"] == golv, (b, b2)
 # aktier utanför listorna och trasiga rader fäller inte resten
 r = R.innehav_besked([inn(s="BORTA.ST"), inn(s="TOM.ST"), dict(s="X", lista="medel"), inn()], granskning(lugn, slut=50))
 assert [x["lage"] for x in r] == ["behall", "saknas", "saknas", "behall"] and len(r[0]["krav"]) == 2, r

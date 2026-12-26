@@ -19,7 +19,9 @@ K, K2, KL = [pd.read_parquet(os.path.join(D, f)) for f in ("kurvor_slut2.parquet
 UT = pd.read_parquet(os.path.join(D, "utgang.parquet"))
 LC = j("lang_chans.json")
 P6, AVK = j("prov6_E.json"), j("avk_modell.json")      # förväntad avkastning: provet på åtta nya börser och den låsta modellen
-P7, TP = j("prov7_E.json"), j("tp3.json")              # säljtrigger och toppval: domen på åtta nya börser, och utfallet för den nivå som gäller (3 svängningar)
+P7 = j("prov7_E.json")                 # toppval: domen på åtta nya börser
+MM, MG, MV = j("topp_modell.json"), j("mal_grupper.json"), j("mal_val.json")          # säljmålet: formeln, hur ofta det nås, och vad de tre valen gett när det är nått
+P9 = {(w, k): j(f"prov9_{w}_{k}.json") for w in "NEU" for k in ("KORT", "MEDEL")}     # samma val som portföljer i Norden, på åtta andra börser och i USA
 P5 = j("prov5.json")                   # köpsignal, ägartid, säljregler och säkerhet: N = Norden (där reglerna togs fram), E = åtta nya börser
 
 
@@ -91,11 +93,11 @@ for k, K_ in LN:
         q[kl] = dict(antal=n, **{a: round(sum(x[a] * x["n"] for x in d) / n, 3) for a in ("ras", "upp")})
     dict(lang=lang, medel=medel, kort=kort)[k]["sakerhet"] = q
 TIO = ["", "en", "två", "tre", "fyra", "fem", "sex", "sju"]
-for k, K_ in LN[1:]:                                       # det sämre utfallet av Norden och de åtta nya börserna gäller som siffra i appen
-    a = [TP[f"{w}_{K_}_3"] for w in "NE"]
-    dict(medel=medel, kort=kort)[k]["trigger"] = dict(svangningar=3, andel=.5, nadd=round(sum(x["natt"] * x["n"] for x in a) / sum(x["n"] for x in a) / 100, 3), av_tio=TIO[round(sum(x["natt"] * x["n"] for x in a) / sum(x["n"] for x in a) / 10)],
-        chans=j("tp3_chans.json")[K_], kostnad=round(min(x["skillnad"] for x in a), 1), vanlig_niva=a[1]["niva"][1], hogre_sen=round(sum(x["hogre_sen"] * x["natt"] * x["n"] for x in a) / sum(x["natt"] * x["n"] for x in a), 2),
-        antal=sum(x["n"] for x in a), jamnare=round(min(1 - x["sd"] / x["dagens"]["sd"] for x in a), 2), lagre_niva_kostnad=round(min(TP[f"{w}_{K_}_2"]["skillnad"] for w in "NE"), 1))
+SATT = (("behall", "Behåll till säljdagen", "behåll till säljdagen"), ("golv", "Skydda vinsten med ett golv", "GOLV 1/4 (låst)"), ("starka", "Behåll bara de starkaste", "flytande: starka behålls"), ("salj", "Sälj alltid vid målet", "sälj alltid vid målet"))
+for k, K_ in LN[1:]:
+    dict(medel=medel, kort=kort)[k]["mal"] = dict(koef=MM[K_]["0.5"], nadd=MG[K_]["nadd"], av_tio=TIO[round(10 * MG[K_]["nadd"])], vanlig=MG[K_]["mal"], antal=MG[K_]["antal"],
+        val={g_: dict(n=MV[f"{K_}|NEU|{g_}"]["n"], **{v: dict(snitt=round(x["snitt"] / 100, 3), vinst=round(x["vinst"] / 100, 3), upp50=round(x["upp50"] / 100, 3), upp100=round(x["upp100"] / 100, 3), dagar=x["dagar"]) for v, x in MV[f"{K_}|NEU|{g_}"].items() if v != "n"}) for g_ in ("alla", "stark", "ovrig")},
+        prov=[dict(marknad=mn, satt=[dict(id=i, namn=nm, per_ar=round(P9[w, K_][q]["per_ar"], 1), vinst=round(P9[w, K_][q]["vinst"]), upp100=round(P9[w, K_][q]["upp100"], 1), snitt=round(P9[w, K_][q]["snitt"], 1)) for i, nm, q in SATT]) for w, mn in (("N", "Norden"), ("E", "Åtta andra börser i Europa"), ("U", "USA"))])
 TOPP = {k: P7["notis"]["topp-raket"][k] for k in ("n", "over", "t", "upp", "fall20", "over_ovr", "upp_ovr")}
 TOPPVAL = dict(TOPP, visa=p(100 * TOPP["over"], 1), visa_ovriga=p(100 * TOPP["over_ovr"], 1))
 vikt = lambda K_, f: sum(f(P5[w][K_]) * P5[w][K_]["n"] for w in "NE") / sum(P5[w][K_]["n"] for w in "NE")  # noqa: E731
@@ -111,7 +113,9 @@ HANDLA = dict(
     broms=[dict(lista=k, kostnad=pc(P5["E"][K_]["B4"][0], 2), samsta_utan=pc(P5["E"][K_]["B4"][1], 0), samsta_med=pc(P5["E"][K_]["B4"][2], 0), utlost=round(P5["E"][K_]["B4"][3], 2)) for k, K_ in LN],
     sakerhet=[dict(klass=k, forutsagt=pc(P5["E"]["C2"][k][0], 0), utfall=pc(P5["E"]["C2"][k][1], 0), antal=P5["E"]["C2"][k][2]) for k in ("Hög", "Medel", "Låg")],
     kurva=[dict(forutsagt=pc(a[0], 0), utfall=pc(a[1], 0)) for a in P5["E"]["kurva"].values()], krav=11, klarade=10,
-    trigger=[dict(lista=k, **dict(medel=medel, kort=kort)[k]["trigger"]) for k in ("medel", "kort")])
+    mal=[dict(lista=k, **{a: b for a, b in dict(medel=medel, kort=kort)[k]["mal"].items() if a != "koef"}) for k in ("medel", "kort")])
+MALV = lambda k, v, a, g_="alla": dict(medel=medel, kort=kort)[k]["mal"]["val"][g_][v][a]  # noqa: E731
+MALP = lambda k, w, i, a: next(x for x in dict(medel=medel, kort=kort)[k]["mal"]["prov"][w]["satt"] if x["id"] == i)[a]  # noqa: E731
 
 # --------------------------------------------------------------------------- nycklarna
 f = lambda k, i, per="alla": NY[k][per]["femtedelar"][i]  # noqa: E731
@@ -165,13 +169,15 @@ T = dict(
                  kostnad="Utländska aktier kostar mer att handla: courtage plus omkring 0,25 % i valutaväxling åt varje håll på Avanza.",
                  usa="Amerikanska aktier är inte med. I provet slog en liten lista inte en vanlig indexfond på USA, så där är fonden ett bättre val.",
                  reservation="Proven bygger på bolag som finns kvar på börsen i dag, så siffrorna är något för ljusa. Listorna är inte personlig rådgivning och påverkar inte modellportföljerna."),
-    handla=dict(rubrik="Så handlar du", ingress="Varje aktie har en köpsignal, ett bra ingångspris, en säljdag och ett säkerhetsbetyg. Mellannivån och raketerna har också en säljtrigger. Reglerna togs fram på nordiska aktier och prövades sedan på åtta andra börser. Tio av elva krav höll. Det elfte, att sälja en aktie i förtid när den tappar styrka, föll och används inte.",
+    handla=dict(rubrik="Så handlar du", ingress="Varje aktie har en köpsignal, ett bra ingångspris, en säljdag och ett säkerhetsbetyg. Mellannivån och raketerna har också ett mål, där du får en signal om att ta hem vinst. Reglerna togs fram på nordiska aktier och prövades sedan på åtta andra börser. Tio av elva krav höll. Det elfte, att sälja en aktie i förtid när den tappar styrka, föll och används inte.",
                 punkter=[["Köp nu", "Kursen ligger inom köpzonen. Köp nästa gång börsen är öppen."],
                          ["Lägg köporder", f"Aktien är värd att köpa, men ett lite lägre pris är vanligt: {p(100 * P5['E']['MEDEL']['fylld'])} av ordrarna på mellannivån gick in inom en månad. Går den inte in i tid köper du ändå."],
                          ["Vänta", "Kursen har stigit för mycket eller fallit för långt sedan signalen."],
                          ["Säljdagen", f"Är aktien fortfarande stark behåller du den. Starka aktier på mellannivån gick {p(100 * P5['E']['MEDEL']['B1'][0], 1)} bättre än börsen nästa halvår, svaga {p(-100 * P5['E']['MEDEL']['B1'][1], 1)} sämre."],
-                         ["Säljtrigger", f"När kursen når triggern säljer du hälften och tar hem vinsten. Resten behåller du till säljdagen. Nivån sätts efter hur mycket aktien brukar svänga, ofta omkring {p(5 * round(20 * medel['trigger']['vanlig_niva']))} upp på mellannivån och {p(5 * round(20 * kort['trigger']['vanlig_niva']))} på raketerna."],
-                         ["Vad triggern kostar", f"Den gör resultatet jämnare men sänker snittet lite: som mest {p(-kort['trigger']['kostnad'], 1)} per raket och {p(-medel['trigger']['kostnad'], 1)} på mellannivån. De största vinnarna fortsätter ofta uppåt, {TIO[round(10 * kort['trigger']['hogre_sen'])]} av tio raketer som nått triggern stod högre när tiden var ute. Därför säljer du bara hälften."],
+                         ["Målet", f"Så högt som en liknande aktie brukar nå mellan köpdagen och säljdagen, ofta {p(100 * kort['mal']['vanlig'][0])[:-2]} till {p(100 * kort['mal']['vanlig'][2])} upp för raketer och {p(100 * medel['mal']['vanlig'][0])[:-2]} till {p(100 * medel['mal']['vanlig'][2])} på mellannivån. Ungefär hälften når dit. Då får du en signal och tre val."],
+                         ["Skydda vinsten", f"Du behåller aktien men säljer om den faller tillbaka under ett golv strax över din köpkurs. Av 100 raketer som nått målet slutade {t(100 * MALV('kort', 'golv', 'vinst'))} med vinst, och de som fortsatte långt fick fortsätta. Priset är lägre avkastning ibland: europeiska raketer gav {p(MALP('kort', 1, 'behall', 'per_ar') - MALP('kort', 1, 'golv', 'per_ar'), 1)} mindre om året, i de andra proven skilde det högst {p(max(abs(MALP(k, w, 'behall', 'per_ar') - MALP(k, w, 'golv', 'per_ar')) for k in ('kort', 'medel') for w in range(3) if (k, w) != ('kort', 1)), 1)}."],
+                         ["Behåll hela vägen", f"Högst vinst i snitt, {p(100 * MALV('kort', 'plan', 'snitt'), 0, True)} för raketer som nått målet mot {p(100 * MALV('kort', 'golv', 'snitt'), 0, True)} med golv. Men {t(100 - 100 * MALV('kort', 'plan', 'vinst'))} av 100 föll tillbaka till förlust."],
+                         ["Ta vinsten", f"Säkrast för stunden men dyrast i längden. Den som alltid sålde raketer vid målet och köpte nästa fick {p(MALP('kort', 1, 'salj', 'per_ar'), 1)} om året på åtta börser, mot {p(MALP('kort', 1, 'behall', 'per_ar'), 1)} för den som behöll. De få som stiger riktigt mycket gör störst skillnad."],
                          ["Nödbroms", f"Gäller långsiktigt och mellannivå. Den kostade nästan inget i snitt och gjorde de värsta åren mildare. Bland de sämsta fem av hundra köpen blev det {p(100 * P5['E']['LANG']['B4'][2])} i stället för {p(100 * P5['E']['LANG']['B4'][1])} på ett år."],
                          ["Säkerhet 0–100", f"Så många av 100 liknande aktier slapp falla en femtedel inom sex månader. Hög säkerhet betyder mindre risk, inte högre vinst: aktier med låg säkerhet har både rasat oftare och ibland stigit mer."],
                          ["Riktigt bra läge", f"En raketsignal i en aktie som är starkare än 95 % av sin börs på ett år. De gick {p(100 * TOPP['over'], 1)} bättre än börsen på tre månader på åtta nya börser, andra raketer {p(100 * TOPP['over_ovr'], 1)}. Ungefär {TIO[round(10 * TOPP['upp'])]} av tio steg, så köp även dem för en liten del av pengarna."]]),
@@ -189,12 +195,12 @@ T = dict(
               risk="Lägst risk av de tre, men aktier kan alltid falla länge. Tänk i år."),
     medel=dict(namn="Mellannivå", horisont="Från 6 månader", ingress="Nordiska aktier i stadig uppgång, som nått nya toppar med ovanligt mycket handel men inte är överhettade.", stampel=dict(text="HÖLL", niva="gron"),
                dom=f"Valdes på Norden, där den slog börsens snitt {vinst_ar} av {len(ma)} år, och höll sedan på åtta nya börser. Men {max(ma)} gick listan sämre: {p(ma[max(ma)], 0, True)} mot {p(sa[max(ma)], 0, True)}.",
-               gor=["Köp flera, helst alla tio.", "Behåll i sex månader även om kursen gungar, och längre om aktien fortfarande är stark.", "Når kursen säljtriggern säljer du hälften och tar hem vinsten.", "Listan görs om första handelsdagen varje månad."],
+               gor=["Köp flera, helst alla tio.", "Behåll i sex månader även om kursen gungar, och längre om aktien fortfarande är stark.", "Når kursen målet får du en signal. Då väljer du om du vill skydda vinsten, behålla hela vägen eller ta vinsten.", "Listan görs om första handelsdagen varje månad."],
                chans_text=f"Efter sex månader hade {c(medel['chans']['upp'])} stigit, mot {c(medel['chans']['upp_alla'])} av alla nordiska aktier. {c(medel['chans']['plus20'])} steg minst 20 % och {c(medel['chans']['minus20'])} föll minst 20 %.",
                risk=f"Faller lika mycket som börsen när allt rasar: {p(medel['bevis']['storsta_fall'])} som mest sedan 2018 och {p(medel['bevis']['fall_2008'])} under finanskrisen."),
     kort=dict(namn="Raketer", horisont="Från 3 månader", ingress="Starka aktier som nyss slagit till med ett lyft till ny årshögsta och minst tre gånger så mycket handel som vanligt.", stampel=dict(text="HÖLL, HÖG RISK", niva="gul"),
               dom="Den första raketregeln höll inte och kastades. Den här valdes på Norden och höll sedan på åtta nya börser, både 2003–2017 och 2018–2026.",
-              gor=["Köp före sista köpdag, sedan är signalen för gammal.", "Sälj efter tre månader om aktien inte längre är stark. Är den det behåller du tre månader till.", "Når kursen säljtriggern säljer du hälften och tar hem vinsten.", "Satsa lite på varje. Vinsten kommer från några få som stiger mycket."],
+              gor=["Köp före sista köpdag, sedan är signalen för gammal.", "Sälj efter tre månader om aktien inte längre är stark. Är den det behåller du tre månader till.", "Når kursen målet får du en signal. Då väljer du om du vill skydda vinsten, behålla hela vägen eller ta vinsten.", "Satsa lite på varje. Vinsten kommer från några få som stiger mycket."],
               chans_text=f"Efter tre månader hade {c(kst['upp'])} av de starka och {c(ks['upp'])} av de svagare signalerna stigit. Så ungefär fyra av tio går back. {c(kst['plus20'])} av de starka steg minst 20 % och {c(kst['minus20'])} föll minst 20 %.",
               risk="Högst risk av de tre. En enskild raket är nästan ett myntkast, det är många små köp som ger fördelen."),
 )

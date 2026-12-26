@@ -54,18 +54,38 @@ for p in st["poster"]:
         fore = k.A[(k.index >= dag) & (k.index < pd.Timestamp(p["ut_dag"]))]
         assert fore.iloc[-1] / a[dag] * k.C[dag] / p["kop_kurs"] <= .801, p
     fel += abs(v - p["v"]) > .002 * steg and print("avviker", p["s"], p["lista"], round(v, 4), round(p["v"], 4)) is None
-for p in (p for p in st["poster"] if p.get("trigger")):            # säljtriggern: nåddes den verkligen den dagen, och inte tidigare?
+matta = 0
+for p in (p for p in st["poster"] if p.get("mal")):                # målen och golvet, räknade en gång till direkt ur rådatan
     k = HEL.d["kurs"][p["s"]]
-    if "H" in k:
-        x = k.H[(k.index > pd.Timestamp(p["kop_dag"])) & (k.index <= pd.Timestamp(p["uppd"]))] / (p["kop_kurs"] * (1 + p["trigger"]))
-        forst = str(x.index[x >= 1.0005][0].date()) if (x >= 1.0005).any() else None
-        fel += forst != p.get("halv", {}).get("dag") and not (x.between(.9995, 1.0005)).any() and print("trigger avviker", p["s"], forst, p.get("halv")) is None
+    if "H" not in k or p.get("kop_c") and abs(k.C[pd.Timestamp(p["kop_dag"])] / p["kop_c"] - 1) > .1:      # splittad sedan köpet: prövas i testa_plan.py
+        continue
+    matta += 1
+    d, h, kop = k[(k.index > pd.Timestamp(p["kop_dag"])) & (k.index <= pd.Timestamp(p["uppd"]))], p.get("malnadd", []), p["kop_kurs"]
+    niva, golv, brutet, traffar, tveksam = R.jamnt(kop * (1 + p["mal"]["procent"]), np.ceil), None, None, [], False
+    for dag_, r in d.iterrows():
+        tveksam |= abs(r.H / niva - 1) < 1e-4 or bool(golv) and abs(r.C / golv - 1) < 1e-4
+        if r.H >= niva:
+            traffar.append(str(dag_.date()))
+            golv = max(golv or 0, R.jamnt(kop * (1.007 + .25 * (niva / kop - 1))))
+            nytt = next((x["nytt"] for x in h if x["dag"] == traffar[-1]), None)
+            if nytt is None:
+                break
+            assert max(niva, r.C) - 1e-6 <= nytt <= max(niva, r.C * (1 + p["mal"]["procent"])) * 1.011, (p, dag_)
+            niva = nytt
+        if golv and not brutet and r.C < golv:
+            brutet = str(dag_.date())
+    lika = traffar == [x["dag"] for x in h] and brutet == p.get("golv_ut", {}).get("dag") and abs((golv or 0) - (p["mal"]["golv"] or 0)) < 1e-4 and abs(niva - p["mal"]["kurs"]) < 1e-4
+    fel += not lika and not tveksam and print("mål avviker", p["s"], p["lista"], traffar, h, brutet, p.get("golv_ut")) is None
+print("mål prövade mot rådatan:", matta, "nådda:", sum(bool(p.get("malnadd")) for p in st["poster"]), "golvet brutet:", sum("golv_ut" in p for p in st["poster"]))
 egna = [p for p in st["poster"] if p["status"] == "aktiv" and not p.get("salj_nu") and not p.get("fornyad")]      # råden för egna innehav ska säga samma sak som listan
-raden = R.innehav_besked([dict(s=p["s"], lista=p["lista"], valuta="", antal=10, kop_dag=p["kop_dag"], kop_kurs=p["kop_kurs"], tp_procent=p.get("trigger"),
-                               halv_sald=dict(dag=p["halv"]["dag"], kurs=p["halv"]["kurs"], antal=5) if p.get("halv") else None) for p in egna])
-for p, b in zip(egna, raden):
+inne = lambda val: R.innehav_besked([dict(s=p["s"], lista=p["lista"], valuta="", antal=10, kop_dag=p["kop_dag"], kop_kurs=p["kop_kurs"], tp_procent=(p.get("mal") or {}).get("procent"), vid_mal=val) for p in egna])  # noqa: E731
+raden = inne("plan")                                             # listan följer planen, som den som valt att behålla hela vägen
+for p, b, c in zip(egna, raden, inne(None)):
     ok = abs(b["avk"] - p["v"] + 1) < .003 and b["prova_dag"] == p["salj_senast"] and b["forlangd"] == p.get("forlangd", 0) and b["lage"] in ("behall", "snart")
-    fel += not ok and print("innehav avviker", p["s"], p["lista"], p["v"] - 1, p["salj_senast"], b) is None
+    if p.get("mal"):
+        ok &= abs(b["trigger_kurs"] / p["mal"]["kurs"] - 1) < 1e-4 and (b["mal"]["nadd"] or {}).get("dag") == (p.get("malnadd") or [{}])[-1].get("dag")
+        ok &= (c["typ"] == "golv") == ("golv_ut" in p) or "golv_ut" in p and HEL.d["kurs"][p["s"]].C[p["golv_ut"]["dag"]:].max() >= next(x["kurs"] for x in p["malnadd"][::-1] if x["dag"] <= p["golv_ut"]["dag"])      # tillbaka över målet: rådet släpper
+    fel += not ok and print("innehav avviker", p["s"], p["lista"], p["v"] - 1, p["salj_senast"], p.get("mal"), p.get("malnadd"), p.get("golv_ut"), b, c["typ"], c["golv_kurs"]) is None
 print("råd för egna innehav jämförda med listan:", len(egna), pd.Series([b["lage"] for b in raden]).value_counts().to_dict())
 dub = P[P.status != "avslutad"].duplicated(["lista", "s"]).sum()
 hall = P[(P.status == "avslutad") & P.kop_dag.notna()].apply(lambda r: np.busday_count(r.kop_dag, r.ut_dag), axis=1)
