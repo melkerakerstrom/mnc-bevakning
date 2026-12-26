@@ -197,7 +197,7 @@ function renderIdag() {
   const karnaMal = n.karna?.mal ?? 0;
   let h = `<div class="hero ${handla ? 'handla' : ''}">
     <img class="guil" src="ikoner/mnc-ikon.svg" alt="" style="opacity:.06;border-radius:40px">
-    <div class="datum">${esc(datumText(d.tider.datum))}${d.tider.halvdag ? ' · halvdag' : ''}</div>
+    <div class="datum">${esc(datumText(f === 'stangd' && d.tider.idag ? d.tider.idag : d.tider.datum))}${d.tider.halvdag && f !== 'stangd' ? ' · halvdag' : ''}</div>
     <h1>${esc(handla ? 'Dags att handla' : d.rubrik)}</h1>
     <p>${esc(d.text)}</p>
     <span class="nedrakning num" id="nedrakning">⏱ ${esc(nedrakning(d))}</span>
@@ -213,7 +213,10 @@ function renderIdag() {
   // regelbyte: en ruta veckan före och veckan efter
   const vers = d.regler?.versioner || [], nyv = vers[vers.length - 1];
   if (vers.length > 1 && nyv) {
-    const dgr = Math.round((new Date(nyv.fran + 'T12:00:00') - new Date(d.tider.datum + 'T12:00:00')) / 864e5);
+    // dagar kvar räknat från nu (svensk tid), inte från handelsdagen som visas
+    const nu = new Date(d.simulerad ? d.skapad_unix * 1000 : Date.now());
+    const idag = new Date(nu.toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' }) + 'T12:00:00');
+    const dgr = Math.round((new Date(nyv.fran + 'T12:00:00') - idag) / 864e5);
     if (dgr >= -7 && dgr <= 7) h += `<div class="info regelruta"><b>${dgr > 0 ? 'Nya regler från ' : 'Nya regler sedan '}${esc(datumText(nyv.fran, { weekday: 'long', day: 'numeric', month: 'long' }))}: ${esc(nyv.namn)}.</b>
       Varje köp får en säkerhetspoäng 0–100, högst poäng köps först och bra affärer köps större. Nivå 3 kan låna upp till 150 % investerat. Det som redan är bokfört står kvar som det blev.</div>`;
   }

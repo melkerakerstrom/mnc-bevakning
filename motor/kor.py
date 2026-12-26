@@ -495,6 +495,10 @@ class Motor:
                      nasta=str(nasta_handelsdag(d)), oppnar_unix=int(o.timestamp()), beslut_unix=int(b.timestamp()),
                      moc_unix=int(mo.timestamp()), stanger_unix=int(s.timestamp()))
         no = nasta_handelsdag(d)
+        if f == "stangd":  # d är redan nästa handelsdag när börsen är stängd (helg eller helgdag)
+            no = d
+            tider["nasta"] = str(d)
+        tider["idag"] = str(now.astimezone(SE).date())
         tider["nasta_oppnar_unix"] = int(sessionstider(no)[0].timestamp())
         tider["nasta_oppnar_se"] = se(sessionstider(no)[0])
         m = dict(m, oro_imorgon=(m["vix"] > VIX_GRANS) if (vy == "idag" and f == "efter") else None)
@@ -600,13 +604,22 @@ class Motor:
                                                              fas=data["fas"], krypterad=self.key is not None))
 
 
+DAGNAMN = ["måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag", "söndag"]
+MANADER = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november",
+           "december"]
+
+
 def fas_text(f, t, m):
     oro = m["oro"]
     v = f"{m['vix_forra']:.1f}".replace(".", ",")
     lage = (f"Marknaden är orolig (VIX {v} i går), så strategin letar köp." if oro else
             f"Marknaden är lugn (VIX {v} i går), så strategin köper inga aktier i dag.")
     if f == "stangd":
-        return "Börsen i New York är stängd", f"Nästa handelsdag är {t['nasta']}. {lage}"
+        n = pd.Timestamp(t["nasta"])
+        dag = f"{DAGNAMN[n.weekday()]} {n.day} {MANADER[n.month - 1]}"
+        return "Börsen i New York är stängd", (f"Nästa handelsdag är {dag}. VIX {v} vid senaste stängningen: "
+                                               + ("orolig marknad, strategin letar köp." if oro else
+                                                  "lugn marknad, strategin köper inga aktier just nu."))
     if f == "fore":
         return "Börsen öppnar " + t["oppnar_se"], f"Köpbesluten tas {t['beslut_se']}–{t['moc_se']}. {lage}"
     if f == "oppen":
