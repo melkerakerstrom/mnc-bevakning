@@ -213,6 +213,7 @@ function renderIdag() {
         <div class="varde">${karnaMal > 0.005 ? pct(karnaMal, 0, false) : 'Ingen'}</div>
         <div class="under">${m.trend_upp ? 'Index över 200-dagarssnittet' : 'Index under 200-dagarssnittet'}</div></div>
     </div></div>`;
+  h += minaIdag();
 
   // regelbyte: en ruta veckan före och veckan efter
   const vers = d.regler?.versioner || [], nyv = vers[vers.length - 1];
@@ -668,6 +669,7 @@ function oppnaRek(lid, s) {
     <div class="ark-kurs"><span class="chip c-${c}">${esc(t)}</span><span class="num stor-kurs">${esc(kurs(a.kurs))}</span><span class="num ${klass(a.dag)}">${pil(a.dag)}${pct(a.dag, 1)}</span></div>
     ${sparkKurva(a.kurva, 340, 56).replace('<svg ', '<svg class="ark-spark" ')}
     ${a.trigger || a.salj ? rekBeslut(a, c) : `<p class="liten">${esc(a.rad || '')}${a.styrka_text ? ` · ${esc(a.styrka_text)}` : ''}</p>`}
+    ${minaKnappar(lid, a)}
     ${rekVantad(a)}
     ${rekRutor(a)}
     ${rekAgd(a) ? '' : rekZon(a)}
@@ -767,7 +769,7 @@ function renderPortfoljer() {
    Varje flik i menyn öppnar alltid sin huvudvy. En flik kan ha undervyer som väljs med samma växel högst upp,
    och varje vy börjar med rubrik I. Undervyer har egna adresser (#ferrari, #testat) så att länkar landar rätt. */
 const UNDERVY = {
-  portfolj: [['port', 'Modellportföljer'], ['ferrari', 'Ferrarimålet']],
+  portfolj: [['port', 'Motvikt'], ['mina', 'Mina aktier'], ['ferrari', 'Ferrarimålet']],
   mer: [['inst', 'Inställningar'], ['testat', 'Testade strategier']],
   aktier: [['motvikt', 'Motvikt'], ['rekommendationer', 'Rekommendationer']],
 };
@@ -779,7 +781,8 @@ const franHash = h => { for (const [f, L] of Object.entries(UNDERVY)) if (L.slic
 const renderFlik = flik => ({ aktier: renderAktier, portfolj: renderPortfolj, mer: renderMer }[flik] || (() => {}))();
 
 function renderPortfolj() {
-  $('#v-portfolj').innerHTML = vaxel('portfolj') + (uv('portfolj') === 'ferrari' ? renderFerrari() : renderPortfoljer());
+  const v = uv('portfolj');
+  $('#v-portfolj').innerHTML = vaxel('portfolj') + (v === 'ferrari' ? renderFerrari() : v === 'mina' ? renderMina() : renderPortfoljer());
 }
 
 /* Avkastning sedan start för alla nivåer (procent), vald nivå framhävd, S&P 500 streckad. */
@@ -1306,6 +1309,388 @@ function renderFerrari() {
 }
 const fNarDatum = ym => datumText(ym + '-15', { month: 'long', year: 'numeric' });
 
+/* ---------------------------------------------------------------- Mina aktier: eget konto, köp och köporder
+   Kontot finns i telefonen. Varje person har en egen kod; ur den räknas konto-id och en egen nyckel. Kontot skickas
+   till bevakningen krypterat med bevakningens publika nyckel (bara bevakningen kan läsa det), och bevakningen svarar
+   med en fil som bara personens egen nyckel öppnar. Besked och nivåer kommer från motorn, aldrig från appen. */
+const KOD_ALFA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const KONTO = { fil: LS.get('kontofil', undefined), laddar: false, tid: 0, bort: null, efter: null };
+const MF = {};
+const MINALAGE = { behall: ['behall', 'Behåll'], okand: ['behall', 'Behåll'], ej_kopt: ['behall', 'Behåll'], snart: ['bevaka', 'Sälj snart'],
+  salj: ['salj', 'Sälj'], klar: ['salj', 'Sälj'], giltig: ['nara', 'Köporder'], gick_in: ['kop', 'Gick in?'], for_sent: ['avvakta', 'För sent'] };
+const MINATYST = new Set(['behall', 'okand', 'ej_kopt', 'giltig', 'vanta']);
+const minaChip = b => MINALAGE[b?.lage] || (b?.lage ? ['salj', 'Agera'] : ['behall', 'Behåll']);
+const konto = () => S.konto === undefined ? (S.konto = LS.get('konto', null)) : S.konto;
+const nyId = () => [...crypto.getRandomValues(new Uint8Array(5))].map(x => x.toString(16).padStart(2, '0')).join('');
+const nyKod = () => [...crypto.getRandomValues(new Uint8Array(16))].map(x => KOD_ALFA[x & 31]).join('');
+const kodText = k => (k || '').match(/.{1,4}/g)?.join('-') || '';
+const normKontoKod = k => String(k || '').toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-HJKMNP-TV-Z]/g, '');
+const idagISO = () => new Date().toLocaleDateString('sv-SE');
+const talIn = v => { const x = parseFloat(String(v ?? '').replace(/[\s\u00a0]/g, '').replace(',', '.')); return isFinite(x) ? x : NaN; };
+const talUt = x => ok(x) ? String(Math.round(x * 100) / 100).replace('.', ',') : '';
+async function sha256(s) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); }
+async function kontoNycklar(kod) {
+  const id = [...await sha256('mnc-konto-id|' + kod)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 20);
+  const raw = await sha256('mnc-konto-nyckel|' + kod);
+  return { id, raw, key: await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']) };
+}
+/* Samma som motor/konton.py: ECDH P-256 mot bevakningens publika nyckel, HKDF-SHA256, AES-GCM, gzip. */
+async function forsegla(obj) {
+  const pub = await crypto.subtle.importKey('raw', b64urlTillUint8(CFG.konto), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const epk = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+  const delad = await crypto.subtle.deriveBits({ name: 'ECDH', public: pub }, eph.privateKey, 256);
+  const hk = await crypto.subtle.importKey('raw', delad, 'HKDF', false, ['deriveKey']);
+  const k = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: epk, info: new TextEncoder().encode('mnc-konto-v1') }, hk, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const gz = await strom(new TextEncoder().encode(JSON.stringify(obj)), 'gzip', true), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, gz));
+  const b = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+  return { v: 1, alg: 'ECDH-P256+A256GCM+gzip', epk: b(epk), iv: b(iv), ct: b(ct) };
+}
+async function pushSub() {
+  try {
+    if (!('serviceWorker' in navigator)) return null;
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(() => r(null), 1500))]);
+    const sub = await reg?.pushManager?.getSubscription(); return sub ? sub.toJSON() : null;
+  } catch { return null; }
+}
+let kontoTimer = null;
+function kontoSpara(skicka = true) {
+  const k = konto(); if (!k) return;
+  if (skicka) { k.tid = Date.now(); clearTimeout(kontoTimer); kontoTimer = setTimeout(() => kontoSkicka(), 600); }
+  LS.set('konto', k);
+}
+async function kontoSkicka(radera) {
+  const k = radera || konto(); if (!k || PREVIEW || !CFG.konto || !CFG.ntfy || !S.key) return false;
+  try {
+    const { id, raw } = await kontoNycklar(k.kod);
+    const p = radera ? { id, nyckel: b64.till(raw), tid: Date.now(), radera: true }
+      : { id, nyckel: b64.till(raw), tid: k.tid, namn: k.namn, epost: k.epost, mejl: k.mejl, push: k.push ? await pushSub() : null,
+        innehav: k.innehav, order: k.order, salda: (k.salda || []).slice(-200) };
+    p.fbevis = await kryptera({ id }, S.key);                     // bevis på familjekoden, så att bara familjen kan skapa konton
+    const body = JSON.stringify(await forsegla(p)), url = `https://ntfy.sh/${CFG.ntfy}`;
+    try { await fetch(url, { method: 'POST', body }); } catch { await fetch(url, { method: 'POST', body, mode: 'no-cors' }); }
+    if (!radera) { k.skickad = Date.now(); LS.set('konto', k); }
+    return true;
+  } catch (e) { console.warn(e); return false; }
+}
+async function kontoFilHamta(tvinga) {
+  const k = konto(); if (!k || PREVIEW || KONTO.laddar || !S.key || (!tvinga && Date.now() - KONTO.tid < 5 * 60e3)) return;
+  KONTO.laddar = true; const fore = JSON.stringify(KONTO.fil);
+  try {
+    const { id, key } = await kontoNycklar(k.kod);
+    const r = await fetch(rawFil(`konto/${id}.json`) + '?t=' + Date.now(), { cache: 'no-store' });
+    if (r.ok) { KONTO.fil = await dekryptera(await r.json(), key); LS.set('kontofil', KONTO.fil); }
+  } catch {} finally { KONTO.laddar = false; KONTO.tid = Date.now(); }
+  if (!(KONTO.fil && KONTO.fil.tid >= k.tid) && Date.now() - (k.skickad || 0) > 6 * 3600e3) kontoSkicka();   // brevlådan sparar bara 12 timmar
+  if (JSON.stringify(KONTO.fil) === fore || document.activeElement?.matches?.('input')) return;
+  if (S.data) renderIdag();
+  if (S.flik === 'portfolj' && uv('portfolj') === 'mina') renderPortfolj();
+}
+async function kontoAterstall(kodIn) {
+  const kod = normKontoKod(kodIn); if (kod.length !== 16) return 'Koden ska ha 16 tecken.';
+  try {
+    const { id, key } = await kontoNycklar(kod);
+    const r = await fetch(rawFil(`konto/${id}.json`) + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return 'Hittade inget konto med den koden. Kontrollera koden. Ett nytt konto syns här inom en timme.';
+    const d = await dekryptera(await r.json(), key);
+    S.konto = { kod, namn: d.namn, epost: d.epost, mejl: d.mejl, push: d.push, innehav: d.innehav || [], order: d.order || [], salda: d.salda || [], tid: d.tid, skickad: d.tid, skapad: Date.now() };
+    LS.set('konto', S.konto); KONTO.fil = d; LS.set('kontofil', d); return '';
+  } catch { return 'Det gick inte att hämta kontot. Kontrollera koden och försök igen.'; }
+}
+
+/* Besked per innehav: bevakningens egen fil först. Tills den finns visas listans eget besked för samma aktie
+   (samma reserv som motorn använder). Nivåer som räknas på din egen köpkurs kommer bara från bevakningen. */
+function rekPost(lista, s) {
+  const L = rekLista(lista); if (!L) return [null, null];
+  for (const del of ['hall', 'kop', 'klara']) { const a = (L[del] || []).find(x => x.s === s); if (a) return [a, del]; }
+  return [null, null];
+}
+const rekAktieAlla = s => { for (const L of S.rek?.listor || []) for (const del of ['hall', 'kop', 'klara']) { const a = (L[del] || []).find(x => x.s === s); if (a) return a; } return null; };
+function minaBesked(p, typ) {
+  const b = KONTO.fil?.besked?.[typ]?.[p.id]; if (b) return b;
+  const [a, del] = rekPost(p.lista, p.s), namn = a?.namn || p.namn;
+  if (typ === 'order') {
+    if (!a || del !== 'kop') return { lage: 'okand', rubrik: 'Köporder', text: 'Aktien finns inte längre bland köpen. Fundera på att ta bort köpordern.' };
+    const tr = a.trigger || {}, g = a.ingang || {};
+    if (tr.lage === 'stangd') return { lage: 'for_sent', rubrik: 'Ta bort köpordern', text: `Köpläget för ${namn} är över. Ta bort köpordern hos Avanza.`, kurs: a.kurs };
+    if (ok(a.kurs) && a.kurs <= p.order_kurs) return { lage: 'gick_in', rubrik: 'Gick köpet igenom?', text: `${namn} har stängt på ${rekPris(a.kurs, a.valuta)}, på eller under din köpkurs. Kolla hos Avanza och markera köpet här.`, kurs: a.kurs };
+    return { lage: 'giltig', rubrik: 'Köpordern ligger', text: g.text || tr.text || '', kurs: a.kurs, hogst: g.hogst, kop_senast: g.kop_senast };
+  }
+  if (!a) return { lage: 'okand', rubrik: 'Behåll tills vidare', text: 'Aktien finns inte längre på listan. Bevakningen räknar på ditt eget köp när den nya säljplanen är klar.' };
+  if (del === 'klara') return { lage: 'klar', rubrik: 'Sälj', text: `Listan har sålt ${namn}. Sälj om du fortfarande äger den.`, kurs: a.kurs };
+  const sa = a.salj || {};
+  if (REKSALJ[sa.lage]) return { lage: sa.lage, rubrik: sa.rubrik, text: sa.text, datum: sa.datum, kurs: a.kurs };
+  return { lage: 'behall', rubrik: 'Behåll', text: a.innehav?.text || sa.text || '', datum: sa.datum, kurs: a.kurs };
+}
+const minaKurs = (p, b) => ok(b?.kurs) ? b.kurs : rekAktieAlla(p.s)?.kurs;
+const minaValutor = () => ({ SEK: 1, ...(S.rek?.valutor || {}), ...(KONTO.fil?.valutor || {}) });
+function minaStatus(k) {
+  if (PREVIEW) return ['Förhandsvisning', 'Sparas bara i förhandsvisningen.'];
+  if (KONTO.fil && KONTO.fil.tid >= k.tid) return ['Sparat', `Sparat hos bevakningen${KONTO.fil.besked?.beraknad ? `. Besked räknade ${rekDag(KONTO.fil.besked.beraknad.slice(0, 10))}` : ''}.`];
+  if (k.skickad) return ['Skickat', 'Skickat till bevakningen. Det sparas inom en timme.'];
+  return ['Inte skickat', 'Skickas när telefonen har kontakt.'];
+}
+function minaPushRad(k) {
+  if (PREVIEW) return '<p class="liten">Besked på telefonen fungerar i appen på hemskärmen.</p>';
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  if (ios && !standalone()) return '<p class="liten">Vill du ha besked på telefonen? Lägg först appen på hemskärmen: Dela-knappen i Safari, sedan Lägg till på hemskärmen.</p>';
+  if (!('PushManager' in window)) return '<p class="liten">Den här webbläsaren kan inte visa besked. Du får dem via e-post.</p>';
+  const perm = typeof Notification !== 'undefined' ? Notification.permission : 'default';
+  if (perm === 'granted' && k.push) return '<p class="liten"><b>Besked på telefonen: på.</b></p>';
+  if (perm === 'denied') return '<p class="liten">Besked är avstängda i telefonens inställningar för appen.</p>';
+  return '<button class="knapp sek2 full" data-mina="push">Slå på besked på telefonen</button>';
+}
+function minaStart() {
+  return `${sekHuvud(0, 'Mina aktier')}
+    <p class="rek-intro">Håll koll på aktierna du har köpt från Rekommendationer. Du får besked när det är dags att sälja.</p>
+    <div class="grupp mina-form">
+      <label class="falt-rad"><span>Ditt namn</span><input id="mk-namn" autocomplete="given-name" placeholder="Förnamn"></label>
+      <label class="falt-rad"><span>E-post</span><input id="mk-epost" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="namn@exempel.se"></label>
+      <label class="falt-rad vippa"><span>Besked via e-post</span><input type="checkbox" id="mk-mejl" checked></label>
+    </div>
+    <p class="mina-fel" id="mk-fel" role="alert"></p>
+    <button class="knapp full" data-mina="skapa">Skapa mitt konto</button>
+    <div class="grupp" style="margin-top:16px">
+      ${las('Har du redan ett konto?', `<p>Skriv in koden från din andra telefon.</p><div class="falt"><input id="mk-kod" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"></div>
+        <button class="knapp sek2 full" data-mina="hamta">Hämta mitt konto</button><p class="mina-fel" id="mk-kodfel" role="alert"></p>`)}
+      ${las('Vem kan se mina aktier?', '<p>Bara du och bevakningen. Kontot får en egen kod som låser dina aktier och din e-post. Andra i familjen kan inte se dem, och utan koderna går ingenting att läsa.</p>')}
+    </div>`;
+}
+function renderMina() {
+  kontoFilHamta(); hamtaRek();
+  const k = konto(); if (!k) return minaStart();
+  const fx = minaValutor(), I = k.innehav || [], O = k.order || [], SA = k.salda || [];
+  let varde = 0, kost = 0, saknas = 0, utanFx = 0;
+  const RI = I.map(h => { const b = minaBesked(h, 'innehav'), kurs = minaKurs(h, b), f = fx[h.valuta];
+    if (ok(kurs) && ok(f)) { varde += h.antal * kurs * f; kost += h.antal * h.kop_kurs * f; } else if (ok(kurs)) utanFx++; else saknas++;
+    return { p: h, b, kurs, avk: ok(kurs) ? kurs / h.kop_kurs - 1 : null }; });
+  const RO = O.map(o => { const b = minaBesked(o, 'order'); return { p: o, b, kurs: minaKurs(o, b) }; });
+  const agera = [...RI, ...RO].filter(x => !MINATYST.has(x.b.lage)), forst = (x, y) => MINATYST.has(x.b.lage) - MINATYST.has(y.b.lage);
+  RI.sort(forst); RO.sort(forst);
+  const [st, stText] = minaStatus(k), vinst = varde - kost;
+  const rad = (x, typ) => { const [c, t] = minaChip(x.b), p = x.p;
+    const h = typ === 'innehav' ? (ok(x.avk) ? `<span class="${klass(x.avk)}">${pil(x.avk)}${pct(x.avk, 1)}</span><br><small>sedan köp</small>` : '<span class="p">–</span>')
+      : `<span class="p">${rekPris(x.kurs, p.valuta)}</span><br><small>i dag</small>`;
+    const n2 = typ === 'innehav' ? `${nf(p.antal)} st · köpt för ${rekPris(p.kop_kurs, p.valuta)}` : `${nf(p.antal)} st · köp på ${rekPris(p.order_kurs, p.valuta)}`;
+    return `<li><button data-mina="post:${typ}:${esc(p.id)}"><span class="chip c-${c}">${esc(t)}</span>
+      <span><span class="n1">${esc(p.namn || p.s)}</span><span class="n2">${esc(n2)}</span></span><span class="h num">${h}</span></button></li>`; };
+  let h = `${sekHuvud(0, 'Mina aktier', esc(k.namn || ''))}
+    ${agera.length ? `<div class="info mina-agera"><b>Dags att agera.</b> ${agera.map(x => `${esc(x.p.namn || x.p.s)}: ${esc(x.b.rubrik || minaChip(x.b)[1])}`).join('. ')}${/[?.!]$/.test(agera.at(-1).b.rubrik || '') ? '' : '.'}</div>` : ''}
+    <div class="kort mina-sum">${I.length ? `<small>Värde i dag</small><b class="num">${kr(varde)}</b>
+      <span class="num ${klass(vinst)}">${pil(vinst)}${vinst > 0 ? '+' : ''}${kr(vinst)} · ${pct(kost ? vinst / kost : 0, 1)} <small>sedan köpen</small></span>
+      ${saknas + utanFx ? `<small>${nf(saknas + utanFx)} aktie${saknas + utanFx > 1 ? 'r' : ''} saknar ${saknas ? 'kurs' : 'växelkurs'} i dag och räknas inte med.</small>` : ''}`
+      : '<b class="mina-tom">Inga aktier än</b><small>Tryck på Lägg till köp när du har köpt en aktie från Rekommendationer, eller tryck på Jag har köpt i aktiens blad.</small>'}</div>
+    <button class="knapp full mina-ny" data-mina="ny">Lägg till köp</button>`;
+  if (RI.length) h += `<h3 class="rek-h">Äger <span>${nf(RI.length)} st</span></h3><ul class="lista rek-lista">${RI.map(x => rad(x, 'innehav')).join('')}</ul>`;
+  if (RO.length) h += `<h3 class="rek-h">Köporder <span>${nf(RO.length)} st</span></h3><ul class="lista rek-lista">${RO.map(x => rad(x, 'order')).join('')}</ul>`;
+  const N = KONTO.fil?.notiser || [];
+  h += `<div class="grupp" style="margin-top:16px">
+    ${SA.length ? las('Sålda', `<table class="f-tab num"><thead><tr><th>Aktie</th><th>Såld</th><th>Resultat</th></tr></thead><tbody>${SA.slice().reverse().map(x => { const r = x.salj_kurs / x.kop_kurs - 1;
+      return `<tr><td>${esc(x.namn || x.s)}<br><small>${nf(x.antal)} st</small></td><td>${rekDag(x.salj_dag)}</td><td class="${klass(r)}">${pct(r, 1)}</td></tr>`; }).join('')}</tbody></table>`, { sv: `${nf(SA.length)} st` }) : ''}
+    ${N.length ? las('Senaste besked', `<ul class="mina-notiser">${N.slice().reverse().map(x => `<li><small>${rekDag(x.dag)}</small><b>${esc(x.rubrik)}</b>${(x.rader || []).length > 1 ? `<span>${x.rader.map(esc).join('<br>')}</span>` : ''}</li>`).join('')}</ul>`, { sv: nf(N.length) }) : ''}
+    ${las('Konto och besked', `<dl class="rader" style="margin:0;padding:0"><div><dt>Namn</dt><dd>${esc(k.namn || '–')}</dd></div><div><dt>E-post</dt><dd>${esc(k.epost || '–')}</dd></div></dl>
+      <label class="falt-rad vippa" style="padding-left:0;padding-right:0"><span>Besked via e-post</span><input type="checkbox" id="mina-mejl" ${k.mejl ? 'checked' : ''} ${k.epost ? '' : 'disabled'}></label>
+      ${minaPushRad(k)}
+      <p style="margin-top:14px"><b>Din kod</b><br><span class="mina-kod num">${esc(kodText(k.kod))}</span><br><small class="liten">Skriv upp den. Med koden öppnar du kontot på en ny telefon. Koden låser dina aktier så att ingen annan kan se dem.</small></p>
+      <p class="liten">${esc(stText)}</p>
+      <button class="knapp sek2 full" data-mina="andrakonto">Ändra namn eller e-post</button>
+      <button class="lank-fara" data-mina="radera">${KONTO.bort === 'konto' ? 'Tryck igen för att ta bort kontot' : 'Ta bort kontot'}</button>`, { sv: st })}
+  </div>
+  <p class="liten rek-not">Besked och nivåer kommer från bevakningens beräkningar, inte från någon bank. Kurserna är senaste stängning.</p>`;
+  return h;
+}
+function minaIdag() {
+  const k = konto(); if (!k) return '';
+  const ag = [...(k.innehav || []).map(p => [p, minaBesked(p, 'innehav')]), ...(k.order || []).map(p => [p, minaBesked(p, 'order')])].filter(([, b]) => !MINATYST.has(b.lage));
+  if (!ag.length) return '';
+  return `<div class="grupp mina-idag"><button class="rad-lank" data-uv="portfolj:mina"><span><b>Mina aktier.</b> ${ag.slice(0, 3).map(([p, b]) => `${esc(p.namn || p.s)}: ${esc(b.rubrik || minaChip(b)[1])}`).join('. ')}${ag.length > 3 ? ' …' : ''}</span><i aria-hidden="true"></i></button></div>`;
+}
+function minaKnappar(lid, a) {
+  if (a.beslut === 'klar') return '';
+  const k = konto(), har = k ? [...(k.innehav || []).map(x => ['innehav', x]), ...(k.order || []).map(x => ['order', x])].filter(([, x]) => x.s === a.s && x.lista === lid) : [];
+  if (har.length) return `<div class="grupp"><button class="rad-lank" data-mina="post:${har[0][0]}:${esc(har[0][1].id)}"><span>${har[0][0] === 'order' ? 'Din köporder' : 'Du äger den'}: ${nf(har[0][1].antal)} st, visa i Mina aktier</span><i aria-hidden="true"></i></button></div>`;
+  return `<div class="mina-knappar"><button class="knapp sek2" data-mina="ny:${esc(lid)}:${esc(a.s)}:kop">Jag har köpt</button><button class="knapp sek2" data-mina="ny:${esc(lid)}:${esc(a.s)}:order">Jag har lagt köporder</button></div>`;
+}
+
+/* ---- blad: välj aktie, formulär, innehav, sälj */
+function arkVisa(html) {
+  $('#ark-innehall').innerHTML = `<button class="stang" aria-label="Stäng">✕</button>${html}`;
+  $('#ark').classList.add('oppen'); $('#ark-bak').classList.add('oppen'); $('#ark').scrollTo?.(0, 0);
+}
+function minaVal(sok = '') {
+  const q = sok.trim().toLowerCase(), rad = [];
+  for (const L of S.rek?.listor || []) for (const a of [...(L.kop || []), ...(L.hall || [])])
+    if (!q || (a.namn || '').toLowerCase().includes(q) || a.s.toLowerCase().includes(q)) rad.push([L, a]);
+  return rad.length ? `<ul class="lista rek-lista">${rad.map(([L, a]) => { const [c, t] = rekChip(a);
+    return `<li><button data-mina="val:${esc(L.id)}:${esc(a.s)}"><span class="chip c-${c}">${esc(t)}</span><span><span class="n1">${esc(a.namn)}</span><span class="n2">${esc(L.namn)} · ${esc(a.bors)}</span></span><span class="h num"><span class="p">${rekPris(a.kurs, a.valuta)}</span><br><small>i dag</small></span></button></li>`; }).join('')}</ul>`
+    : '<p class="liten">Ingen aktie på listorna heter så.</p>';
+}
+function oppnaMinaNy() {
+  if (!konto()) { KONTO.efter = { ny: true }; return oppnaKontoArk(); }
+  arkVisa(`<div class="liten">Mina aktier</div><h2 id="ark-rubrik" class="ark-namn">Vilken aktie har du köpt?</h2>
+    <div class="falt"><input id="mina-sok" type="search" placeholder="Sök på namn" autocomplete="off" aria-label="Sök aktie"></div>
+    <div id="mina-val">${S.rek?.listor?.length ? minaVal() : '<p class="liten">Rekommendationerna laddas. Försök igen om en stund.</p>'}</div>`);
+}
+function oppnaKontoArk(andra) {
+  const k = konto() || {};
+  arkVisa(`<div class="liten">Mina aktier</div><h2 id="ark-rubrik" class="ark-namn">${andra ? 'Ändra kontot' : 'Skapa ditt konto först'}</h2>
+    ${andra ? '' : '<p>Då sparas dina aktier och du får besked när det är dags att sälja.</p>'}
+    <div class="grupp mina-form">
+      <label class="falt-rad"><span>Ditt namn</span><input id="mk-namn" autocomplete="given-name" placeholder="Förnamn" value="${esc(k.namn || '')}"></label>
+      <label class="falt-rad"><span>E-post</span><input id="mk-epost" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="namn@exempel.se" value="${esc(k.epost || '')}"></label>
+      ${andra ? '' : '<label class="falt-rad vippa"><span>Besked via e-post</span><input type="checkbox" id="mk-mejl" checked></label>'}
+    </div><p class="mina-fel" id="mk-fel" role="alert"></p>
+    <button class="knapp full" data-mina="${andra ? 'sparakonto' : 'skapa'}">${andra ? 'Spara' : 'Skapa mitt konto'}</button>`);
+}
+function oppnaMinaForm(o) {
+  const k = konto(); if (!k) { KONTO.efter = o; return oppnaKontoArk(); }
+  const [a] = rekPost(o.lista, o.s), L = rekLista(o.lista);
+  const gam = o.id ? (o.typ === 'order' ? k.order : k.innehav).find(x => x.id === o.id) : null, fran = o.fran ? k.order.find(x => x.id === o.fran) : null;
+  Object.assign(MF, { lista: o.lista, s: o.s, typ: o.typ, id: o.id || null, fran: o.fran || null, a,
+    namn: a?.namn || gam?.namn || fran?.namn || o.s, valuta: a?.valuta || gam?.valuta || fran?.valuta || 'SEK' });
+  const g = a?.ingang || {};
+  const kurs = o.kurs ?? (gam ? (gam.kop_kurs ?? gam.order_kurs) : fran ? fran.order_kurs : o.typ === 'order' ? (g.bra_pris ?? a?.kurs) : a?.kurs);
+  const antal = o.antal ?? gam?.antal ?? fran?.antal;
+  arkVisa(`<div class="liten">${o.id ? 'Ändra' : fran ? 'Köpordern gick igenom' : 'Lägg till'} · ${esc(L?.namn || '')}</div>
+    <h2 id="ark-rubrik" class="ark-namn">${esc(MF.namn)} <span class="tk">${esc(o.s)}</span></h2>
+    ${o.id || o.fran ? '' : `<div class="vaxel" role="tablist" aria-label="Vad har du gjort?">${[['kop', 'Jag har köpt'], ['order', 'Lagt köporder']].map(([v, t]) => `<button role="tab" data-mina="typ:${v}" aria-selected="${o.typ === v}">${t}</button>`).join('')}</div>`}
+    <div class="grupp mina-form">
+      <label class="falt-rad"><span>Antal aktier</span><input id="mf-antal" inputmode="numeric" autocomplete="off" placeholder="0" value="${ok(antal) ? nf(antal) : ''}"></label>
+      <label class="falt-rad"><span>${o.typ === 'order' ? 'Köpkurs i ordern' : 'Köpkurs'}<small>${esc(VALNAMN[MF.valuta] || MF.valuta)} per aktie</small></span><input id="mf-kurs" inputmode="decimal" autocomplete="off" value="${esc(talUt(kurs))}"></label>
+      ${o.typ === 'order' ? '' : `<label class="falt-rad"><span>Köpdag</span><input id="mf-dag" type="date" value="${esc(gam?.kop_dag || idagISO())}" max="${idagISO()}"></label>`}
+    </div>
+    <p class="mina-summa num" id="mf-summa" aria-live="polite"></p>
+    ${o.typ === 'order' && ok(g.hogst) ? `<p class="liten">Rekommendationen: bra pris ${rekPris(g.bra_pris, MF.valuta)}, betala högst ${rekPris(g.hogst, MF.valuta)}${g.kop_senast ? `, köp senast ${rekDag(g.kop_senast)}` : ''}.</p>` : ''}
+    <p class="mina-fel" id="mf-fel" role="alert"></p>
+    <button class="knapp full" data-mina="spara">Spara</button>`);
+  minaSumma();
+}
+function minaSumma() {
+  const el = $('#mf-summa'); if (!el) return;
+  const a = talIn($('#mf-antal')?.value), k = talIn($('#mf-kurs')?.value), f = minaValutor()[MF.valuta];
+  el.textContent = a > 0 && k > 0 ? `Summa ${rekPris(a * k, MF.valuta)}${MF.valuta !== 'SEK' && ok(f) ? `, ungefär ${kr(a * k * f)}` : ''}` : '';
+}
+function minaFel(id, t) { const el = $('#' + id); if (el) el.textContent = t; }
+function minaSpara() {
+  const k = konto(), antal = talIn($('#mf-antal').value), kurs = talIn($('#mf-kurs').value), dag = $('#mf-dag')?.value || idagISO();
+  if (!(antal > 0)) return minaFel('mf-fel', 'Skriv hur många aktier.');
+  if (!(kurs > 0)) return minaFel('mf-fel', 'Skriv kursen per aktie.');
+  if (dag > idagISO()) return minaFel('mf-fel', 'Köpdagen kan inte vara i framtiden.');
+  const bas = { s: MF.s, namn: MF.namn, lista: MF.lista, valuta: MF.valuta, antal };
+  if (MF.typ === 'order') {
+    const gam = MF.id && k.order.find(x => x.id === MF.id);
+    k.order = [...k.order.filter(x => x.id !== MF.id), { ...bas, id: MF.id || nyId(), order_kurs: kurs, lagd_dag: gam?.lagd_dag || idagISO() }];
+  } else {
+    const gam = MF.id && k.innehav.find(x => x.id === MF.id);
+    const tp = gam ? gam.tp_procent ?? null : MF.a?.salj_trigger?.procent ?? null;     // säljtriggerns procent låses när köpet läggs in
+    k.innehav = [...k.innehav.filter(x => x.id !== MF.id), { ...bas, id: MF.id || nyId(), kop_kurs: kurs, kop_dag: dag, tp_procent: tp, halv_sald: gam?.halv_sald || null }];
+    if (MF.fran) k.order = k.order.filter(x => x.id !== MF.fran);
+  }
+  kontoSpara(); stangArk(); visaMina();
+}
+function visaMina() { S.uv.portfolj = 'mina'; renderPortfolj(); if (S.data) renderIdag(); if (S.flik !== 'portfolj') byt('portfolj'); else { history.replaceState(null, '', '#mina'); window.scrollTo({ top: 0 }); } }
+function oppnaMinaPost(typ, id) {
+  const k = konto(), p = (typ === 'order' ? k?.order : k?.innehav)?.find(x => x.id === id); if (!p) return;
+  const b = minaBesked(p, typ), [c, t] = minaChip(b), kurs = minaKurs(p, b), L = rekLista(p.lista), [a] = rekPost(p.lista, p.s);
+  const fx = minaValutor()[p.valuta], avk = typ === 'innehav' && ok(kurs) ? kurs / p.kop_kurs - 1 : null;
+  const varde = typ === 'innehav' && ok(kurs) ? p.antal * kurs : null, bort = KONTO.bort === typ + ':' + id;
+  const plan = [b.trigger_kurs && ['Sälj hälften vid', rekPris(b.trigger_kurs, p.valuta)], b.broms_kurs && ['Nödbroms under', rekPris(b.broms_kurs, p.valuta)],
+    b.datum && ['Säljdag', rekDag(b.datum, { day: 'numeric', month: 'short', year: 'numeric' })], b.prova_dag && ['Prövas', rekDag(b.prova_dag, { day: 'numeric', month: 'short', year: 'numeric' })]].filter(Boolean);
+  arkVisa(`<div class="liten">Mina aktier · ${esc(L?.namn || '')}</div>
+    <h2 id="ark-rubrik" class="ark-namn">${esc(p.namn || p.s)} <span class="tk">${esc(p.s)}</span></h2>
+    <div class="ark-kurs"><span class="chip c-${c}">${esc(t)}</span><span class="num stor-kurs">${esc(rekPris(kurs, p.valuta))}</span>${ok(avk) ? `<span class="num ${klass(avk)}">${pil(avk)}${pct(avk, 1)} sedan köp</span>` : ''}</div>
+    <div class="rek-beslut b-${c}"><b>${esc(b.rubrik || t)}</b>${b.text ? `<p>${esc(b.text)}</p>` : ''}
+      ${typ === 'order' ? `<button class="knapp full" data-mina="gick:${esc(id)}">Köpordern gick igenom</button>` : `<button class="knapp full" data-mina="salt:${esc(id)}">Jag har sålt</button>`}</div>
+    <div class="rek-rutor">
+      <div><small>Antal</small><b class="num">${nf(p.antal)}</b><span>aktier</span></div>
+      <div><small>${typ === 'order' ? 'Köpkurs i ordern' : 'Köpt för'}</small><b class="num">${esc(talUt(typ === 'order' ? p.order_kurs : p.kop_kurs))}</b><span>${esc(VALNAMN[p.valuta] || p.valuta)}</span></div>
+      ${typ === 'innehav' ? `<div><small>Värde nu</small><b class="num">${ok(varde) && ok(fx) ? esc(kr(varde * fx).replace(' kr', '')) : '–'}</b><span>kronor</span></div>` : `<div><small>Lagd</small><b>${rekDag(p.lagd_dag)}</b><span>${esc((p.lagd_dag || '').slice(0, 4))}</span></div>`}
+    </div>
+    <div class="grupp">
+      ${plan.length ? las('Säljplan', `<dl class="rader" style="margin:0;padding:0">${plan.map(([n, v]) => `<div><dt>${n}</dt><dd class="num">${v}</dd></div>`).join('')}</dl>`, { open: true }) : ''}
+      ${typ === 'innehav' ? las('Köpet', `<dl class="rader" style="margin:0;padding:0"><div><dt>Köpdag</dt><dd>${rekDag(p.kop_dag, { day: 'numeric', month: 'short', year: 'numeric' })}</dd></div>
+        <div><dt>Köpt för</dt><dd class="num">${nf(p.antal)} × ${esc(rekPris(p.kop_kurs, p.valuta))}</dd></div>
+        ${ok(p.tp_procent) ? `<div><dt>Säljtrigger, låst vid köpet</dt><dd class="num">${pct(p.tp_procent, 0)}</dd></div>` : ''}
+        ${p.halv_sald ? `<div><dt>Sålt en del</dt><dd class="num">${nf(p.halv_sald.antal)} st ${rekDag(p.halv_sald.dag)}</dd></div>` : ''}</dl>`) : ''}
+      ${a ? `<button class="rad-lank" data-rek="${esc(p.lista)}:${esc(p.s)}"><span>Visa rekommendationen</span><i aria-hidden="true"></i></button>` : ''}
+      <button class="rad-lank" data-mina="andra:${typ}:${esc(id)}"><span>Ändra</span><i aria-hidden="true"></i></button>
+    </div>
+    <button class="lank-fara" data-mina="bort:${typ}:${esc(id)}">${bort ? 'Tryck igen för att ta bort' : typ === 'order' ? 'Ta bort köpordern' : 'Ta bort, köpt av misstag'}</button>`);
+}
+function oppnaMinaSalj(id) {
+  const k = konto(), h = k.innehav.find(x => x.id === id); if (!h) return;
+  const b = minaBesked(h, 'innehav'), kurs = minaKurs(h, b), halv = b.lage && /trigger|halv/.test(b.lage);
+  Object.assign(MF, { salj: id, valuta: h.valuta });
+  arkVisa(`<div class="liten">Mina aktier</div><h2 id="ark-rubrik" class="ark-namn">Sålt ${esc(h.namn || h.s)}</h2>
+    <div class="grupp mina-form">
+      <label class="falt-rad"><span>Antal sålda<small>du äger ${nf(h.antal)}</small></span><input id="ms-antal" inputmode="numeric" value="${nf(halv ? Math.floor(h.antal / 2) : h.antal)}"></label>
+      <label class="falt-rad"><span>Säljkurs<small>${esc(VALNAMN[h.valuta] || h.valuta)} per aktie</small></span><input id="ms-kurs" inputmode="decimal" value="${esc(talUt(kurs))}"></label>
+      <label class="falt-rad"><span>Säljdag</span><input id="ms-dag" type="date" value="${idagISO()}" max="${idagISO()}"></label>
+    </div><p class="mina-fel" id="ms-fel" role="alert"></p>
+    <button class="knapp full" data-mina="saljspara">Spara</button>`);
+}
+function minaSaljSpara() {
+  const k = konto(), h = k.innehav.find(x => x.id === MF.salj); if (!h) return;
+  const n = talIn($('#ms-antal').value), kurs = talIn($('#ms-kurs').value), dag = $('#ms-dag').value || idagISO();
+  if (!(n > 0) || n > h.antal + 1e-9) return minaFel('ms-fel', `Skriv ett antal mellan 1 och ${nf(h.antal)}.`);
+  if (!(kurs > 0)) return minaFel('ms-fel', 'Skriv säljkursen.');
+  k.salda = [...(k.salda || []), { id: nyId(), s: h.s, namn: h.namn, lista: h.lista, valuta: h.valuta, antal: n, kop_kurs: h.kop_kurs, kop_dag: h.kop_dag, salj_kurs: kurs, salj_dag: dag }];
+  if (n < h.antal - 1e-9) { h.antal -= n; h.halv_sald = h.halv_sald || { dag, kurs, antal: n }; } else k.innehav = k.innehav.filter(x => x.id !== h.id);
+  kontoSpara(); stangArk(); visaMina();
+}
+async function minaPush() {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    if (await Notification.requestPermission() !== 'granted') { renderPortfolj(); return; }
+    const reg = await navigator.serviceWorker.ready;
+    if (!await reg.pushManager.getSubscription()) await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlTillUint8(CFG.vapid) });
+    konto().push = true; kontoSpara();
+  } catch (e) { console.warn(e); }
+  renderPortfolj();
+}
+function kontoSkapa() {
+  const namn = ($('#mk-namn')?.value || '').trim(), epost = ($('#mk-epost')?.value || '').trim();
+  if (!namn) return minaFel('mk-fel', 'Skriv ditt namn.');
+  if (!/^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(epost)) return minaFel('mk-fel', 'Skriv din e-postadress, till exempel namn@icloud.com.');
+  if (konto()) { Object.assign(S.konto, { namn, epost, mejl: S.konto.mejl && !!epost }); kontoSpara(); stangArk(); return renderPortfolj(); }
+  S.konto = { kod: nyKod(), namn, epost, mejl: $('#mk-mejl') ? $('#mk-mejl').checked : true, push: typeof Notification !== 'undefined' && Notification.permission === 'granted',
+    innehav: [], order: [], salda: [], skapad: Date.now() };
+  kontoSpara();
+  const efter = KONTO.efter; KONTO.efter = null;
+  if (efter?.ny) return oppnaMinaNy();
+  if (efter?.s) return oppnaMinaForm(efter);
+  stangArk(); visaMina();
+}
+function minaKlick(v) {
+  const [cmd, ...r] = v.split(':');
+  if (cmd !== 'bort' && cmd !== 'radera') KONTO.bort = null;
+  if (cmd === 'ny') return r.length ? oppnaMinaForm({ lista: r[0], s: r.slice(1, -1).join(':'), typ: r.at(-1) }) : oppnaMinaNy();
+  if (cmd === 'val') return oppnaMinaForm({ lista: r[0], s: r.slice(1).join(':'), typ: 'kop' });
+  if (cmd === 'typ') return oppnaMinaForm({ ...MF, typ: r[0], antal: talIn($('#mf-antal')?.value) || undefined, kurs: undefined });
+  if (cmd === 'spara') return minaSpara();
+  if (cmd === 'post') return oppnaMinaPost(r[0], r[1]);
+  if (cmd === 'salt') return oppnaMinaSalj(r[0]);
+  if (cmd === 'saljspara') return minaSaljSpara();
+  if (cmd === 'gick') { const o = konto().order.find(x => x.id === r[0]); return o && oppnaMinaForm({ lista: o.lista, s: o.s, typ: 'kop', fran: o.id }); }
+  if (cmd === 'andra') { const p = (r[0] === 'order' ? konto().order : konto().innehav).find(x => x.id === r[1]); return p && oppnaMinaForm({ lista: p.lista, s: p.s, typ: r[0] === 'order' ? 'order' : 'kop', id: p.id }); }
+  if (cmd === 'bort') {
+    const nyck = r[0] + ':' + r[1];
+    if (KONTO.bort !== nyck) { KONTO.bort = nyck; return oppnaMinaPost(r[0], r[1]); }
+    const k = konto(); if (r[0] === 'order') k.order = k.order.filter(x => x.id !== r[1]); else k.innehav = k.innehav.filter(x => x.id !== r[1]);
+    KONTO.bort = null; kontoSpara(); stangArk(); return renderPortfolj();
+  }
+  if (cmd === 'skapa' || cmd === 'sparakonto') return kontoSkapa();
+  if (cmd === 'andrakonto') return oppnaKontoArk(true);
+  if (cmd === 'push') return minaPush();
+  if (cmd === 'hamta') { minaFel('mk-kodfel', 'Hämtar …'); return kontoAterstall($('#mk-kod')?.value).then(f => { if (f) minaFel('mk-kodfel', f); else renderPortfolj(); }); }
+  if (cmd === 'radera') {
+    if (KONTO.bort !== 'konto') { KONTO.bort = 'konto'; return renderPortfolj(); }
+    kontoSkicka({ ...konto() });                                     // bevakningen tar bort kontot och personens fil
+    S.konto = null; LS.del('konto'); LS.del('kontofil'); KONTO.fil = null; KONTO.bort = null; return renderPortfolj();
+  }
+}
+
 /* ---------------------------------------------------------------- notiser */
 const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function notisRuta() {
@@ -1379,7 +1764,7 @@ function oppnaAktie(t) {
 `;
   $('#ark').classList.add('oppen'); $('#ark-bak').classList.add('oppen');
 }
-function stangArk() { $('#ark').classList.remove('oppen'); $('#ark-bak').classList.remove('oppen'); }
+function stangArk() { $('#ark').classList.remove('oppen'); $('#ark-bak').classList.remove('oppen'); KONTO.bort = null; }
 
 /* ---------------------------------------------------------------- realtid (valfritt, Finnhub) */
 let ws = null, wsSym = new Set(), ritaSnart = null;
@@ -1434,8 +1819,9 @@ function byt(flik) {
   window.scrollTo({ top: 0 });
 }
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-flik],[data-ga],[data-filter],[data-aktie],[data-niva],[data-vniva],[data-uv],[data-rek],[data-till],[data-fstrat],[data-fval],#visa-fler,#ark-bak,.stang,#notis-pa,#notis-av,#stor-text,#las-om');
+  const el = e.target.closest('[data-flik],[data-ga],[data-filter],[data-aktie],[data-niva],[data-vniva],[data-uv],[data-rek],[data-till],[data-fstrat],[data-fval],[data-mina],#visa-fler,#ark-bak,.stang,#notis-pa,#notis-av,#stor-text,#las-om');
   if (!el) return;
+  if (el.dataset.mina) { e.preventDefault(); return minaKlick(el.dataset.mina); }
   if (el.dataset.flik) { const f = el.dataset.flik; if (S.uv[f] && S.uv[f] !== UNDERVY[f]?.[0][0]) { delete S.uv[f]; if (S.data) renderFlik(f); } return byt(f); }
   if (el.dataset.filter) { e.preventDefault(); S.filter = S.filter === el.dataset.filter ? 'alla' : el.dataset.filter; S.visa = 40; LS.set('filter', S.filter); if (el.dataset.ga) byt(el.dataset.ga); renderAktier(); return; }
   if (el.dataset.ga) return byt(el.dataset.ga);
@@ -1464,6 +1850,8 @@ document.addEventListener('input', e => {
     FV[f] = f === 'pris' ? (v >= 10000 ? v : FV.pris) : v; fSpara();
     clearTimeout(FERR.vanta); FERR.vanta = setTimeout(ferrUppdatera, 250); return;
   }
+  if (e.target.id === 'mina-sok') { $('#mina-val').innerHTML = minaVal(e.target.value); return; }
+  if (['mf-antal', 'mf-kurs'].includes(e.target.id)) return minaSumma();
   if (e.target.id === 'sok') { S.sok = e.target.value; S.visa = 40; const pos = e.target.selectionStart; renderAktier(); const s = $('#sok'); s.focus(); s.setSelectionRange(pos, pos); }
 });
 document.addEventListener('change', e => {
@@ -1472,6 +1860,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'f-skatt') { FV.skatt = e.target.checked; fSpara(); ferrUppdatera(); return; }
   if (e.target.id === 'finnhub') { LS.set('finnhub', e.target.value.trim()); realtid(); }
   if (e.target.id === 'enhet') LS.set('namn', e.target.value.trim());
+  if (e.target.id === 'mina-mejl' && konto()) { S.konto.mejl = e.target.checked; kontoSpara(); renderPortfolj(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') stangArk(); });
 ['pointermove', 'touchmove'].forEach(t => document.addEventListener(t, e => { kurvHover(e); jmfHover(e); fanHover(e); }, { passive: true }));
@@ -1483,7 +1872,8 @@ addEventListener('hashchange', () => {
   if (h === f && UNDERVY[f]) delete S.uv[f];
   byt(f); if (S.data) renderFlik(f);
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) hamta(true); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { hamta(true); kontoFilHamta(); } });
+navigator.serviceWorker?.addEventListener?.('message', e => { if (e.data?.mnc === 'oppna') { const h = new URL(e.data.url || './', location.href).hash; if (h && h !== location.hash) location.hash = h; } });
 setInterval(() => { if (!document.hidden) { const el = $('#nedrakning'); if (el && S.data) el.textContent = '⏱ ' + nedrakning(S.data); liveStatus(); } }, 15000);
 setInterval(() => { if (!document.hidden && !PREVIEW) hamta(true); }, 60000);
 

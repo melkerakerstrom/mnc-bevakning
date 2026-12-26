@@ -1,5 +1,5 @@
 /* Service worker: appen fungerar offline och tar emot notiser. */
-const CACHE = 'mnc-v2';
+const CACHE = 'mnc-v3';
 const SKAL = ['./', 'index.html', 'app.css', 'app.js', 'config.js', 'manifest.webmanifest', 'favicon.ico',
   'ikoner/ikon-192.png', 'ikoner/ikon-96.png', 'ikoner/apple-touch-icon.png', 'ikoner/mnc-ikon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SKAL)).then(() => self.skipWaiting())); });
@@ -25,7 +25,8 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cl => {
-    for (const c of cl) { if ('focus' in c) return c.focus(); }
-    return self.clients.openWindow(e.notification.data?.url || './');
+    const url = e.notification.data?.url || './';
+    for (const c of cl) { if ('focus' in c) { c.postMessage({ mnc: 'oppna', url }); return c.focus(); } }
+    return self.clients.openWindow(url);
   }));
 });

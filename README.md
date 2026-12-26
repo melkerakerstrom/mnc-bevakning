@@ -90,6 +90,16 @@ modellportföljerna. Motorn kör dem en gång per svensk handelsdag efter 18.15 
 `rek_tillstand.json` samt `rek_status.json` på datagrenen; vid fel står gårdagens listor kvar. Växeln visas först när
 `rek.json` finns.
 
+**Mina aktier (eget konto):** under Portföljer finns "Mina aktier". Man skapar ett konto med namn och e-post, och
+lägger in köp och köporder (aktie från Rekommendationer, antal, kurs) direkt eller med "Jag har köpt" i aktiens blad.
+Kontot ligger i telefonen och får en egen kod. Appen skickar kontot till bevakningen via brevlådan på ntfy.sh,
+krypterat med bevakningens publika nyckel (ECDH P-256 + AES-GCM, `konto` i `docs/config.js`) och med ett bevis
+krypterat med familjekoden. Bevakningen (`motor/konton.py`) sparar kontona i krypterade `konton.json`, räknar besked
+per innehav och köporder efter kvällens listor, skickar push och mejl när ett besked ändras, och skriver varje persons
+fil `konto/<id>.json` krypterad med personens egen nyckel. Med koden går kontot att hämta till en ny telefon. Mejl
+skickas från en egen adress när hemligheten `MNC_MEJL` ("adress app-lösenord") finns, annars bara push. Nivåer som
+räknas på personens egen köpkurs (säljtrigger, nödbroms) kommer från motorn, aldrig från appen.
+
 **Ferrarimålet:** under Portföljer finns en växel till Ferrarimålet, som räknar hur länge det tar tills kapitalet räcker
 till en begagnad Ferrari 812 Superfast. Strategiernas backtestade månader (aug 2001–dec 2026) räknas om till kronor med
 dollarkursen, och 2 000 framtider dras i block om i snitt ett år (samma dragning för alla strategier). Svaret visas som ett

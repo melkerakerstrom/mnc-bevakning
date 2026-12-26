@@ -40,6 +40,7 @@ jobs:
         env:
           MNC_FAMILJEKOD: ${{ secrets.MNC_FAMILJEKOD }}
           MNC_VAPID_PRIVATE: ${{ secrets.MNC_VAPID_PRIVATE }}  # valfri, annars härledd ur familjekoden
+          MNC_MEJL: ${{ secrets.MNC_MEJL }}  # valfri: "adress app-lösenord" för besked via mejl
           MNC_TILLSTAND: databranch/tillstand.json
           MNC_UT: databranch
           MNC_DATA_DIR: databranch

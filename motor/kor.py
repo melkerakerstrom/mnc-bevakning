@@ -662,12 +662,19 @@ def rek_kor(ut, key):
     try:
         st = las_tillstand(tf, key)
         data = R.uppdatera(st)
+        from . import konton
+        if not data.get("valutor"):
+            data["valutor"] = konton.hamta_valutor()        # appen räknar ihop egna innehav i kronor
         skriv_json(df, krypto.kryptera(data, key) if key is not None else data)
         skriv_json(tf, krypto.kryptera(R.rena(st), key) if key is not None else R.rena(st))
         status.update(senast=nu.date().isoformat(), skapad=data.get("skapad"), fel=None,
                       listor={x["id"]: len(x.get("kop", [])) for x in data.get("listor", [])},
                       anmarkningar=(data.get("korning") or {}).get("anmarkningar"))
         logg("rekommendationer klara:", status["listor"])
+        try:
+            konton.besked_och_notiser(ut, data, R, APPCFG, data.get("valutor"))
+        except Exception as e:  # noqa: BLE001  egna konton får aldrig stoppa listorna
+            logg("FEL i kontobeskeden:", repr(e))
     except Exception as e:  # noqa: BLE001  behåll gårdagens filer
         status["fel"] = repr(e)[:300]
         logg("FEL i rekommendationerna (gårdagens lista står kvar):", repr(e))
@@ -700,9 +707,11 @@ def main():
         return
     M = Motor(fil, ut, kod)
     from . import notiser as N
+    from . import konton
     if a.lage == "registrera":
         n = N.registreringar(M)
         logg("nya registreringar:", n)
+        konton.synka(ut, M.key, APPCFG)
         sen = os.path.join(ut, "senaste.json")
         if n and os.path.exists(sen):
             data = las_tillstand(sen, M.key)
@@ -712,6 +721,7 @@ def main():
             skriv_json(fil, krypto.kryptera(M.st, M.key) if M.key else M.st)
         if rek_dags(ut):                            # reserv om dagens loopkörningar aldrig hann köra listorna
             rek_kor(ut, M.key)
+            konton.publicera(ut)
         return
     M.hamta()
     if a.lage == "init":
@@ -742,6 +752,7 @@ def main():
         f, d = fas(now)
         try:
             N.registreringar(M)
+            konton.synka(ut, M.key, APPCFG)
             if f in ("oppen", "beslut", "stangning") or (f == "efter" and now < sessionstider(d)[3] + dt.timedelta(minutes=40)):
                 M.uppdatera()
             data = M.skanna(now)
@@ -766,6 +777,7 @@ def main():
             rek.wait(timeout=900)
         except Exception:  # noqa: BLE001
             rek.kill()
+    konton.synka(ut, M.key, APPCFG)                 # dagens besked till varje persons fil före sista publiceringen
 
 
 if __name__ == "__main__":

@@ -613,3 +613,43 @@ details.utf>summary:active,details.mer>summary:active,.f-det>summary:active{back
 .rv-prickar i.f{background:var(--neg);box-shadow:none}
 .rek-vantad dl.rader .rv-summa{border-top:1.5px solid var(--ink)}
 .rek-vantad dl.rader .rv-summa dt,.rek-vantad dl.rader .rv-summa dd{font-weight:700}
+
+/* ---------- Mina aktier: konto, köp och köporder (samma mönster som iPhones inställningar) ---------- */
+.grupp.mina-form{padding:0}
+.falt-rad{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:6px 16px;border-top:var(--hair);margin:0}
+.grupp>.falt-rad:first-child{border-top:0}
+.falt-rad>span{display:grid;gap:1px;font-weight:600;font-size:16.5px;flex:1 1 auto}
+.falt-rad>span small{font-weight:500;font-size:13px;color:var(--muted)}
+.falt-rad input:not([type=checkbox]){flex:0 1 55%;min-width:0;text-align:right;font:500 18px/1.2 var(--sans);color:var(--ink);border:0;background:transparent;padding:12px 0;-webkit-appearance:none;appearance:none}
+.falt-rad input[type=date]{min-height:44px}
+.falt-rad input:focus{outline:none}
+.falt-rad:focus-within{background:color-mix(in srgb,var(--surface-2) 60%,var(--surface))}
+.vippa input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;flex:none;width:51px;height:31px;margin:0;border-radius:16px;
+  background:var(--surface-2);box-shadow:inset 0 0 0 1.5px var(--rule);transition:background .2s;cursor:pointer}
+.vippa input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.25);transition:transform .2s}
+.vippa input[type=checkbox]:checked{background:var(--pos);box-shadow:none}
+.vippa input[type=checkbox]:checked::after{transform:translateX(20px)}
+.vippa input[type=checkbox]:disabled{opacity:.4}
+.mina-fel{color:var(--neg);font-size:15.5px;margin:8px 2px}
+.mina-fel:empty,.mina-summa:empty{display:none}
+.mina-summa{font-size:16px;margin:10px 4px;color:var(--muted)}
+.kort.mina-sum{display:grid;gap:3px;padding:16px 16px 15px;margin:0 0 12px}
+.mina-sum>b{font-family:var(--serif);font-size:38px;line-height:1.1;font-weight:600}
+.mina-sum>b.mina-tom{font-size:22px;margin-bottom:4px}
+.mina-sum>span{font-size:16px;font-weight:600}
+.mina-sum small{color:var(--muted);font-size:14px;font-weight:500}
+.knapp.mina-ny{margin:0 0 6px}
+.info.mina-agera{margin:0 0 12px}
+.mina-knappar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 12px}
+.mina-knappar .knapp{min-height:50px;padding:10px 12px;font-size:15.5px}
+.rek-beslut .knapp.full{margin-top:12px}
+.lank-fara{display:block;margin:16px auto 4px;padding:12px 16px;min-height:44px;background:none;border:0;color:var(--neg);font:600 16px var(--sans);cursor:pointer}
+.mina-kod{font-size:20px;font-weight:700;letter-spacing:.06em}
+.mina-notiser{list-style:none;margin:0;padding:0}
+.mina-notiser li{display:grid;gap:2px;padding:8px 0;border-top:var(--hair)}
+.mina-notiser li:first-child{border-top:0}
+.mina-notiser small{color:var(--muted)}
+.grupp.mina-idag{margin:12px 0}
+/* växeln: lika breda delar oavsett antal (två eller tre) */
+.vaxel{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
+.vaxel button{padding:9px 4px;white-space:nowrap;letter-spacing:-.01em}
