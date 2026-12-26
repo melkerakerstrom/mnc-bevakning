@@ -39,7 +39,9 @@ tf = os.path.join(D, "testat", "testat.json")
 testat = open(tf, encoding="utf-8").read().replace("</", "<\\/") if os.path.exists(tf) else "null"
 ff = os.path.join(D, "mal", "ferrari.json")
 ferrari = open(ff, encoding="utf-8").read().replace("</", "<\\/") if os.path.exists(ff) else "null"
-boot = f"""<script>window.MNC_CONFIG={{}};window.MNC_NU={data};window.MNC_SIM={simj};window.MNC_DATA=window.MNC_NU;window.MNC_TESTAT={testat};window.MNC_FERRARI={ferrari};</script>"""
+rf = os.environ.get("MNC_REK_FIL") or os.path.join(ROT, "lokal", "rek.json")
+rek = open(rf, encoding="utf-8").read().replace("</", "<\\/") if os.path.exists(rf) else "null"
+boot = f"""<script>window.MNC_CONFIG={{}};window.MNC_NU={data};window.MNC_SIM={simj};window.MNC_DATA=window.MNC_NU;window.MNC_TESTAT={testat};window.MNC_FERRARI={ferrari};window.MNC_REK={rek};</script>"""
 html = html.replace('<script src="config.js"></script>', boot)
 html = html.replace('<script src="app.js"></script>', f"<script>{js}</script>" + ("""<script>{const b=document.getElementById('vx');let s=false;
 b.addEventListener('click',()=>{s=!s;window.MNC_DATA=s?window.MNC_SIM:window.MNC_NU;b.textContent=s?'Visa läget just nu':'Visa beslutsläget 21:35';

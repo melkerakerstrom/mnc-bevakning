@@ -631,10 +631,60 @@ def fas_text(f, t, m):
     return "Börsen har stängt", f"Dagens affärer bokförs på stängningskursen. {lage}"
 
 
+# ----------------------------------------------------------------------------- Granskaren (rekommendationerna)
+# Körs en gång per handelsdag efter 18.15 svensk tid, i en egen process så att skanningen inte väntar.
+# Den läser och skriver bara rek.json, rek_tillstand.json och rek_status.json, aldrig Motvikts filer.
+REK_TID = (18, 15)
+
+
+def rek_status(ut):
+    f = os.path.join(ut, "rek_status.json")
+    return json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}
+
+
+def rek_dags(ut, nu=None):
+    nu = (nu or dt.datetime.now(dt.timezone.utc)).astimezone(ZoneInfo("Europe/Stockholm"))
+    if nu.weekday() >= 5 or (nu.hour, nu.minute) < REK_TID:
+        return False
+    s = rek_status(ut)
+    if s.get("senast") == nu.date().isoformat():
+        return False
+    forsok = s.get("forsok")                       # ett misslyckat försök: vänta en timme innan nästa
+    return not forsok or (nu - dt.datetime.fromisoformat(forsok)).total_seconds() > 3300
+
+
+def rek_kor(ut, key):
+    from . import rekommendationer as R
+    nu = dt.datetime.now(ZoneInfo("Europe/Stockholm"))
+    tf, df = os.path.join(ut, "rek_tillstand.json"), os.path.join(ut, "rek.json")
+    status = rek_status(ut)
+    status["forsok"] = nu.isoformat(timespec="seconds")
+    try:
+        st = las_tillstand(tf, key)
+        data = R.uppdatera(st)
+        skriv_json(df, krypto.kryptera(data, key) if key is not None else data)
+        skriv_json(tf, krypto.kryptera(R.rena(st), key) if key is not None else R.rena(st))
+        status.update(senast=nu.date().isoformat(), skapad=data.get("skapad"), fel=None,
+                      listor={x["id"]: len(x.get("kop", [])) for x in data.get("listor", [])},
+                      anmarkningar=(data.get("korning") or {}).get("anmarkningar"))
+        logg("rekommendationer klara:", status["listor"])
+    except Exception as e:  # noqa: BLE001  behåll gårdagens filer
+        status["fel"] = repr(e)[:300]
+        logg("FEL i rekommendationerna (gårdagens lista står kvar):", repr(e))
+    skriv_json(os.path.join(ut, "rek_status.json"), status)
+
+
+def rek_starta(ut):
+    import subprocess
+    import sys
+    logg("startar rekommendationerna i egen process")
+    return subprocess.Popen([sys.executable, "-m", "motor.kor", "rek"], cwd=ROT)
+
+
 # ----------------------------------------------------------------------------- körning
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("lage", choices=["skanna", "loop", "efter", "init", "registrera", "ratta"])
+    ap.add_argument("lage", choices=["skanna", "loop", "efter", "init", "registrera", "ratta", "rek"])
     ap.add_argument("--fran", default=None, help="ratta: första dagen som bokförs om")
     ap.add_argument("--orsak", default="", help="ratta: varför (visas i appen)")
     ap.add_argument("--minuter", type=float, default=80)
@@ -645,6 +695,9 @@ def main():
     fil = os.environ.get("MNC_TILLSTAND", os.path.join(ROT, "lokal", "tillstand.json"))
     ut = os.environ.get("MNC_UT", os.path.join(ROT, "lokal", "ut"))
     kod = os.environ.get("MNC_FAMILJEKOD") or None
+    if a.lage == "rek":
+        rek_kor(ut, krypto.nyckel(kod, APPCFG["salt"]) if kod else None)
+        return
     M = Motor(fil, ut, kod)
     from . import notiser as N
     if a.lage == "registrera":
@@ -657,6 +710,8 @@ def main():
             M.publicera(data)
         elif n:
             skriv_json(fil, krypto.kryptera(M.st, M.key) if M.key else M.st)
+        if rek_dags(ut):                            # reserv om dagens loopkörningar aldrig hann köra listorna
+            rek_kor(ut, M.key)
         return
     M.hamta()
     if a.lage == "init":
@@ -680,6 +735,7 @@ def main():
         logg("klar:", data["fas"], data["antal"])
         return
     slut = time.time() + a.minuter * 60
+    rek = None
     while True:
         t0 = time.time()
         now = dt.datetime.now(NY)
@@ -698,11 +754,18 @@ def main():
             logg("FEL i skanningen:", repr(e))
             import traceback
             traceback.print_exc()
+        if (rek is None or rek.poll() is not None) and rek_dags(ut):
+            rek = rek_starta(ut)
         klar = f == "efter" and now >= sessionstider(d)[3] + dt.timedelta(minutes=25)
         if time.time() > slut or klar or f in ("stangd",) or (f == "fore" and now < sessionstider(d)[0] - dt.timedelta(minutes=60)):
             break
         vanta = a.intervall if f in ("beslut", "stangning") else max(a.intervall, 120)
         time.sleep(max(5, vanta - (time.time() - t0)))
+    if rek is not None and rek.poll() is None:      # låt rekommendationerna bli klara innan sista publiceringen
+        try:
+            rek.wait(timeout=900)
+        except Exception:  # noqa: BLE001
+            rek.kill()
 
 
 if __name__ == "__main__":

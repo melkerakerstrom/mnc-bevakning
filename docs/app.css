@@ -351,7 +351,8 @@ details.mer[open]>summary::after{content:" ‹"}
 .f-ann{list-style:none;margin:6px 0;padding:0}
 .f-ann li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:14px}
 .f-ann li small{display:block;color:var(--muted);font-size:12px}
-.f-ann li>span:last-child{text-align:right;font-weight:600;white-space:nowrap}
+.f-ann li>span:first-child{flex:1 1 auto;min-width:0}
+.f-ann li>span:last-child{flex:none;text-align:right;font-weight:600;white-space:nowrap}
 .halo{paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
 .f-om p{font-size:15px;line-height:1.55}
 .stampel.ok{color:var(--kop);border-color:currentColor}
@@ -360,3 +361,57 @@ details.mer[open]>summary::after{content:" ‹"}
 .f-steg{margin:0;padding:14px 16px 14px 36px;display:grid;gap:10px}
 .f-steg li{padding-left:4px}
 .f-steg li::marker{font-family:var(--serif);color:var(--brass-text);font-weight:600}
+/* Rekommendationer (Köpläge → Rekommendationer) */
+.stampel.neutral{color:var(--muted);border-color:currentColor}
+.rek-regel{padding:14px 16px;margin-bottom:12px}
+.rek-regel p{margin:8px 0 0}
+.rek-topp{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.rek-topp .n1{margin-top:0}
+.rek-kurs{font-weight:700;white-space:nowrap}
+.rek-kort .tk{font-family:var(--sans);font-size:13px;color:var(--muted)}
+.stampel.gul{color:var(--brass-text);border-color:currentColor}
+.rek-over{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 4px}
+.rek-over button{all:unset;box-sizing:border-box;display:grid;gap:4px;align-content:start;padding:12px 10px;cursor:pointer;background:var(--surface);border:1px solid var(--rule);border-radius:14px;box-shadow:var(--shadow)}
+.rek-over button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.rek-over .stampel{justify-self:start;font-size:9.5px;letter-spacing:.08em;padding:3px 5px 2px}
+.rek-over b{font-family:var(--serif);font-size:19px;font-weight:500;line-height:1.1}
+.rek-over small{font-size:12px;color:var(--muted);line-height:1.25}
+.rek-over span.num{font-size:13px;font-weight:700}
+.rek-laget{margin-top:10px}
+.rek-regel p{margin:8px 0 0;font-size:15.5px;line-height:1.5}
+.rek-regel .rek-ingress{font-family:var(--serif);font-size:18px;line-height:1.35}
+.rek-gor{margin:8px 0 0;padding-left:20px;display:grid;gap:4px;font-size:15px}
+.rek-h{font-family:var(--sans);font-size:15px;font-weight:700;margin:16px 0 8px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.rek-h span{font-weight:500;font-size:13px;color:var(--muted)}
+.rek-lista .chip{min-width:62px;justify-content:center}
+.rek-lista .h small{font-size:11px;color:var(--muted)}
+.rek-lista .h .p{font-weight:700}
+.rek-mer{padding:12px 16px 6px;margin-top:12px}
+.tratt{list-style:none;margin:0 0 6px;padding:0;display:grid;gap:5px}
+.tratt li{display:grid;grid-template-columns:minmax(0,1.25fr) 1fr 40px;gap:8px;align-items:center;font-size:13.5px}
+.tratt li>span{color:var(--muted);line-height:1.25}
+.tratt i{display:block;height:10px;background:var(--surface-2);border-radius:5px;overflow:hidden}
+.tratt i b{display:block;height:100%;background:var(--ink);border-radius:5px}
+.tratt li:last-child i b{background:var(--kop)}
+.tratt li>b{text-align:right}
+.rek-nycklar{display:grid;gap:10px}
+.rek-nycklar .kort{padding:12px 14px}
+.rek-nycklar p{margin:4px 0 8px}
+.mini-staplar{max-width:240px;margin:4px 0 2px}
+.mini-staplar svg{display:block;width:100%;height:auto}
+.mini-et{display:flex;justify-content:space-between;gap:12px;font-size:11.5px;color:var(--muted);margin-top:2px}
+.f-tab .dold-rad{display:none}
+.kort:has(details[open]) .f-tab .dold-rad{display:table-row}
+.f-tab td.upp{color:var(--pos)}.f-tab td.ned{color:var(--neg)}
+.risk-prickar{display:inline-flex;gap:4px;vertical-align:middle;margin-left:6px}
+.risk-prickar i{width:10px;height:10px;border-radius:50%;background:var(--rule)}
+.risk-prickar i.p{background:var(--bevaka)}
+.kontroller{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px;font-size:15px}
+.kontroller li{display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:start}
+.kontroller li>span:first-child{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff}
+.kontroller li.ok>span:first-child{background:var(--kop)}
+.kontroller li.varn>span:first-child{background:var(--bevaka);color:#2A1C00}
+.delstapel{display:grid;grid-template-columns:118px 1fr 44px;gap:8px;align-items:center;margin-top:8px;font-size:14px}
+.delstapel i{display:block;height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}
+.delstapel i b{display:block;height:100%;background:var(--ink);border-radius:4px}
+.delstapel .num{text-align:right}

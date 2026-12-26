@@ -61,11 +61,22 @@ nivåer: sälj på stängningen om aktien stänger på eller under köpkurs − 
 Motvikt 1.0 (`motor/regler_app.py`: slumpad turordning, rörlighetskrav på nivå 1, 2, 4, 5, ingen storleksfaktor)
 gällde 17–27 dec 2026 och finns kvar för bokföringen av de dagarna.
 
-**Mönster i appen:** menyn har fyra flikar (Idag, Köpläge, Portföljer, Inställningar) och plats för en femte.
+**Mönster i appen:** menyn har fyra flikar (Idag, Köpläge, Portföljer, Inställningar).
 Varje flik öppnar alltid sin huvudvy. En flik kan ha undervyer som väljs med samma växel högst upp
-(`UNDERVY` i `docs/app.js`): Portföljer → Modellportföljer / Ferrarimålet, Inställningar → Inställningar / Testade
-strategier. Varje vy börjar med rubrik I och har numrerade avsnitt (I, II, III …) med kort under. Undervyer har egna
-adresser (`#ferrari`, `#testat`) så att länkar landar rätt. Nya delar följer samma mönster.
+(`UNDERVY` i `docs/app.js`): Köpläge → Motvikt / Rekommendationer, Portföljer → Modellportföljer / Ferrarimålet,
+Inställningar → Inställningar / Testade strategier. Varje vy börjar med rubrik I och har numrerade avsnitt (I, II, III …)
+med kort under. Undervyer har egna adresser (`#rekommendationer`, `#ferrari`, `#testat`) så att länkar landar rätt. Nya
+delar följer samma mönster.
+
+**Rekommendationer:** under Köpläge finns en växel till Granskarens aktielistor (`motor/rekommendationer.py`, regler i
+`config/rek_*`). Den granskar runt 1 500 aktier på nio börser i Norden och Europa och ger tre listor: Långsiktigt,
+Mellannivå och Raketer, var och en med stämpel (höll / delvis bevisad), dom, chans och risk, köp, behåll och klara,
+hur sållningen gick och hur listan gått sedan start. Varje aktie öppnas i ett blad med varför, chansen, risk 1–5 och
+kontrollerna. Listorna är egna beräkningar på kurser och rapportsiffror och påverkar aldrig Motvikt eller
+modellportföljerna. Motorn kör dem en gång per svensk handelsdag efter 18.15 i en egen process under loopen
+(`python -m motor.kor rek`, reserv i kvällens registreringskörning). Den skriver krypterade `rek.json` och
+`rek_tillstand.json` samt `rek_status.json` på datagrenen; vid fel står gårdagens listor kvar. Växeln visas först när
+`rek.json` finns.
 
 **Ferrarimålet:** under Portföljer finns en växel till Ferrarimålet, som räknar hur länge det tar tills kapitalet räcker
 till en begagnad Ferrari 812 Superfast. Strategiernas backtestade månader (aug 2001–dec 2026) räknas om till kronor med

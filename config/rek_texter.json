@@ -1,0 +1,100 @@
+{
+ "allmant": {
+  "rubrik": "Rekommendationer",
+  "ingress": "Algoritmen granskar runt 1 500 aktier på nio börser varje dag och väljer ut dem som liknar tidigare vinnare. Det är räknade råd, inga löften.",
+  "steg": [
+   [
+    "Hämtar",
+    "Två års kurser och bolagens rapporter, bara siffror."
+   ],
+   [
+    "Kollar kurserna",
+    "Saknade dagar och felkurser stoppas innan de ger fel råd."
+   ],
+   [
+    "Letar mönster",
+    "Samma nycklar som höll i proven."
+   ],
+   [
+    "Granskar bolaget",
+    "Vinst, kassa, nya aktier och lönsamhet mot omkring 1 000 andra bolag."
+   ],
+   [
+    "Kollar läget nu",
+    "Håller signalen, går aktien att handla, hur mycket svänger den?"
+   ],
+   [
+    "Beslutar",
+    "Köp, vänta, behåll eller klar, med skäl för varje aktie."
+   ],
+   [
+    "Rättar sig själv",
+    "Varje råd följs mot börsens snitt. Går en lista klart sämre än i provet pausas den."
+   ]
+  ],
+  "tumregler": [
+   "Köp flera aktier. Fördelen syns i gruppen, inte i varje aktie.",
+   "Lägg högst 5 % av sparpengarna i en aktie och högst 2 % i en raket.",
+   "Använd bara pengar du klarar dig utan.",
+   "Handla när börsen är öppen och sätt ett högsta pris."
+  ],
+  "kostnad": "Utländska aktier kostar mer att handla: courtage plus omkring 0,25 % i valutaväxling åt varje håll på Avanza.",
+  "usa": "Amerikanska aktier är inte med. I provet slog en liten lista inte en vanlig indexfond på USA, så där är fonden ett bättre val.",
+  "reservation": "Proven bygger på bolag som finns kvar på börsen i dag, så siffrorna är något för ljusa. Listorna är inte personlig rådgivning och påverkar inte modellportföljerna."
+ },
+ "teman": {
+  "rubrik": "Samhällets teman just nu",
+  "text": "Så har börshandlade fonder för varje tema gått på sex månader. Sambandet med vad som händer sedan var svagt i provet, och stort intresse på Wikipedia hjälpte inte alls. Temat styr därför inga köp."
+ },
+ "lang": {
+  "namn": "Långsiktigt",
+  "horisont": "Minst 1 år, gärna 3 eller mer",
+  "ingress": "Bolag som tjänar pengar, vårdar sina ägare och växer försiktigt, och vars kurs redan går åt rätt håll.",
+  "stampel": {
+   "text": "DELVIS BEVISAD",
+   "niva": "gul"
+  },
+  "dom": "Regeln höll på åtta börser den inte var byggd på, men rapporterna räcker bara till att prova 2022–2026.",
+  "gor": [
+   "Köp några av aktierna, gärna från olika branscher.",
+   "Behåll även om de lämnar listan. Efter ett år är det dags för en ny granskning.",
+   "Listan görs om i mars, juni, september och december."
+  ],
+  "chans_text": "Efter ett år hade 74 % av de nordiska och 71 % av de europeiska aktierna stigit, mot 61 % och 60 % av alla. 10 % respektive 8 % hade fallit minst en femtedel.",
+  "risk": "Lägst risk av de tre, men aktier kan alltid falla länge. Tänk i år."
+ },
+ "medel": {
+  "namn": "Mellannivå",
+  "horisont": "Omkring 6 månader",
+  "ingress": "Nordiska aktier i stadig uppgång, som nått nya toppar med ovanligt mycket handel men inte är överhettade.",
+  "stampel": {
+   "text": "HÖLL",
+   "niva": "gron"
+  },
+  "dom": "Valdes på Norden, där den slog börsens snitt 19 av 24 år, och höll sedan på åtta nya börser. Men 2026 gick listan sämre: +4 % mot +13 %.",
+  "gor": [
+   "Köp flera, helst alla tio.",
+   "Behåll i sex månader, även om kursen gungar.",
+   "Listan görs om första handelsdagen varje månad."
+  ],
+  "chans_text": "Efter sex månader hade 59 % stigit, mot 53 % av alla nordiska aktier. 30 % steg minst 20 % och 14 % föll minst 20 %.",
+  "risk": "Faller lika mycket som börsen när allt rasar: −36 % som mest sedan 2018 och −65 % under finanskrisen."
+ },
+ "kort": {
+  "namn": "Raketer",
+  "horisont": "3 månader",
+  "ingress": "Starka aktier som nyss slagit till med ett lyft till ny årshögsta och minst tre gånger så mycket handel som vanligt.",
+  "stampel": {
+   "text": "HÖLL, HÖG RISK",
+   "niva": "gul"
+  },
+  "dom": "Den första raketregeln höll inte och kastades. Den här valdes på Norden och höll sedan på åtta nya börser, både 2003–2017 och 2018–2026.",
+  "gor": [
+   "Köp före sista köpdag, sedan är signalen för gammal.",
+   "Sälj efter tre månader, även om den gått bra.",
+   "Satsa lite på varje. Vinsten kommer från några få som stiger mycket."
+  ],
+  "chans_text": "Efter tre månader hade 58 % av de starka och 55 % av de svagare signalerna stigit. Så ungefär fyra av tio går back. 21 % av de starka steg minst 20 % och 10 % föll minst 20 %.",
+  "risk": "Högst risk av de tre. En enskild raket är nästan ett myntkast, det är många små köp som ger fördelen."
+ }
+}

@@ -2,7 +2,7 @@
 # Publicerar datagrenen: en commit per handelsdag (skanningar under dagen skriver över dagens commit).
 set -e
 cd "${MNC_DATA_DIR:-databranch}"
-git add -A
+git add -A -- . ":(exclude)*.tmp"
 if git diff --cached --quiet; then exit 0; fi
 idag=$(TZ=America/New_York date +%F)
 senaste=$(git log -1 --format=%s 2>/dev/null || echo "")

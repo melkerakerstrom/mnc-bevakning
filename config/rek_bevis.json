@@ -1,0 +1,705 @@
+{
+ "nycklar": [
+  {
+   "typ": "lyfter",
+   "rubrik": "Vinnare fortsätter att vinna",
+   "text": "Den femtedel nordiska aktier som stigit mest på ett år gick 2,1 % bättre än snittet de följande sex månaderna. De svagaste gick 3,1 % sämre. Samma mönster syns på åtta andra europeiska börser.",
+   "staplar": [
+    -3.07,
+    -0.71,
+    0.16,
+    1.28,
+    2.13
+   ],
+   "etiketter": [
+    "Svagast",
+    "Starkast"
+   ],
+   "enhet": "Mot snittet på sex månader, Norden 2003–2026",
+   "varde": 2.1,
+   "period": "6 månader"
+  },
+  {
+   "typ": "lyfter",
+   "rubrik": "Nära toppen är bra, inte farligt",
+   "text": "Aktier nära sin högsta kurs på ett år steg oftare än andra: 63 % var högre sex månader senare, mot 46 % av dem som fallit längst från toppen.",
+   "staplar": [
+    -4.56,
+    -0.61,
+    1.22,
+    1.61,
+    2.07
+   ],
+   "etiketter": [
+    "Längst från toppen",
+    "Närmast toppen"
+   ],
+   "enhet": "Mot snittet på sex månader, Norden 2003–2026",
+   "varde": 2.1,
+   "period": "6 månader"
+  },
+  {
+   "typ": "lyfter",
+   "rubrik": "Ny årshögsta med tung handel",
+   "text": "När en stark aktie bryter till ny årshögsta med minst tre gånger så mycket handel som vanligt går den i snitt 3,4 % bättre än börsen på tre månader. Ju tyngre handel, desto bättre: starkaste tredjedelen 4,4 %, svagaste 2,2 %.",
+   "staplar": [
+    2.18,
+    3.73,
+    4.4
+   ],
+   "etiketter": [
+    "Svag signal",
+    "Stark signal"
+   ],
+   "enhet": "Mot snittet på tre månader, nio börser 2003–2026",
+   "varde": 3.4,
+   "period": "3 månader"
+  },
+  {
+   "typ": "lyfter",
+   "rubrik": "Bolag som köper tillbaka egna aktier",
+   "text": "När antalet aktier krymper får varje aktie en större del av vinsten. Femtedelen med störst återköp i USA gick 6,9 % bättre än snittet på tre år.",
+   "staplar": [
+    -1.41,
+    -4.1,
+    -1.4,
+    -0.04,
+    6.93
+   ],
+   "etiketter": [
+    "Minst återköp",
+    "Mest återköp"
+   ],
+   "enhet": "Mot snittet på tre år, USA 2010–2026",
+   "varde": 6.9,
+   "period": "3 år"
+  },
+  {
+   "typ": "lyfter",
+   "rubrik": "Bra bolag med medvind",
+   "text": "Bara bra siffror räckte inte: +2,0 % mot snittet på ett år i Europa. Med kravet att kursen redan går åt rätt håll blev det +6,1 %. Billigt och fallande är sällan ett fynd.",
+   "staplar": [
+    0.38,
+    2.02,
+    6.07
+   ],
+   "etiketter": [
+    "Svaga bolag",
+    "Bra med medvind"
+   ],
+   "enhet": "Mot snittet på ett år, åtta börser 2022–2026",
+   "varde": 6.1,
+   "period": "1 år"
+  },
+  {
+   "typ": "sanker",
+   "rubrik": "Nya aktier späder ut ägarna",
+   "text": "Bolag som trycker mest nya aktier gick 4,7 % sämre än snittet på tre år. Bara 60 % av dem steg, mot 74 % av bolagen som minskade antalet.",
+   "staplar": [
+    -4.74,
+    1.49,
+    -4.36,
+    1.63,
+    5.97
+   ],
+   "etiketter": [
+    "Flest nya aktier",
+    "Färre aktier"
+   ],
+   "enhet": "Mot snittet på tre år, USA 2010–2026",
+   "varde": -4.7,
+   "period": "3 år"
+  },
+  {
+   "typ": "sanker",
+   "rubrik": "Studsen långt under toppen",
+   "text": "Ett rejält lyft i en nordisk aktie som rasat mer än 40 % ser lockande ut, men 60 % låg lägre ett halvår senare. I snitt gick de 7,9 % sämre än börsen. I övriga Europa var de varken bättre eller sämre än andra.",
+   "staplar": [
+    -1.7,
+    -4.61,
+    -7.92
+   ],
+   "etiketter": [
+    "1 månad",
+    "6 månader"
+   ],
+   "enhet": "Mot snittet, Norden 2003–2026",
+   "varde": -7.9,
+   "period": "6 månader"
+  },
+  {
+   "typ": "sanker",
+   "rubrik": "Svaga bolag rasar oftare",
+   "text": "Bland europeiska bolag med de sämsta siffrorna föll 23 % minst en femtedel på ett år. Bland de bästa med medvind var det 7,5 %.",
+   "staplar": [
+    22.5,
+    17.1,
+    7.5
+   ],
+   "etiketter": [
+    "Svaga bolag",
+    "Bra med medvind"
+   ],
+   "enhet": "Andel som föll minst 20 % på ett år, åtta börser 2022–2026",
+   "neutral": true
+  },
+  {
+   "typ": "overraskar",
+   "rubrik": "Snabb tillväxt räcker inte",
+   "text": "Bolag som växt snabbast i USA gick 6,7 % bättre än snittet före 2018 men 2,5 % sämre efteråt. Tecknet vänder, så algoritmen använder det inte."
+  },
+  {
+   "typ": "overraskar",
+   "rubrik": "Att sälja tidigt hjälper sällan",
+   "text": "Att sälja när aktien fallit 15 % från toppen gav raketerna 1,7 % mot snittet, att vänta tiden ut 2,2 %. För mellannivån var det 1,4 % mot 2,3 %."
+  },
+  {
+   "typ": "overraskar",
+   "rubrik": "Mest är slump på kort sikt",
+   "text": "På en månad förklarar hela börsen 20 % av rörelserna, branschen 12 % och bolagets siffror knappt något. På tio år väger branschen 23 % och bolagets siffror 13 %. Därför behövs många aktier och tid.",
+   "staplar": [
+    20.0,
+    11.8,
+    0.1,
+    68.2
+   ],
+   "etiketter": [
+    "Hela börsen",
+    "Allt annat"
+   ],
+   "enhet": "Vad som förklarar en månads rörelse, USA 2010–2026",
+   "neutral": true
+  }
+ ],
+ "forklarar": [
+  {
+   "manader": 1,
+   "marknad": 20.0,
+   "bransch": 11.8,
+   "bolag": 0.1,
+   "ovrigt": 68.2
+  },
+  {
+   "manader": 3,
+   "marknad": 17.2,
+   "bransch": 12.7,
+   "bolag": 0.1,
+   "ovrigt": 69.9
+  },
+  {
+   "manader": 12,
+   "marknad": 17.6,
+   "bransch": 14.1,
+   "bolag": 1.3,
+   "ovrigt": 67.0
+  },
+  {
+   "manader": 36,
+   "marknad": 7.4,
+   "bransch": 15.6,
+   "bolag": 5.6,
+   "ovrigt": 71.4
+  },
+  {
+   "manader": 60,
+   "marknad": 7.6,
+   "bransch": 18.5,
+   "bolag": 6.0,
+   "ovrigt": 67.9
+  },
+  {
+   "manader": 120,
+   "marknad": 2.0,
+   "bransch": 23.3,
+   "bolag": 12.8,
+   "ovrigt": 61.9
+  }
+ ],
+ "listor": {
+  "lang": {
+   "chans": {
+    "Norden": {
+     "upp": 0.736,
+     "upp_alla": 0.608,
+     "plus20": 0.489,
+     "plus20_alla": 0.382,
+     "minus20": 0.102,
+     "minus20_alla": 0.185,
+     "dagar": 252.0,
+     "antal": 1461.0,
+     "median": 0.193,
+     "battre": 0.563
+    },
+    "Europa": {
+     "upp": 0.706,
+     "upp_alla": 0.6,
+     "plus20": 0.43,
+     "plus20_alla": 0.336,
+     "minus20": 0.085,
+     "minus20_alla": 0.177,
+     "dagar": 252.0,
+     "antal": 4584.0,
+     "median": 0.146,
+     "battre": 0.552
+    }
+   },
+   "forvantat": {
+    "snitt": 0.0742,
+    "spridning": 0.3388
+   },
+   "bevis": {
+    "ar": [
+     {
+      "ar": 2024,
+      "lista": 8.9,
+      "snitt": 4.0
+     },
+     {
+      "ar": 2025,
+      "lista": 24.3,
+      "snitt": 19.2
+     },
+     {
+      "ar": 2026,
+      "lista": 25.1,
+      "snitt": 14.6
+     }
+    ],
+    "enhet": "Fem aktier i Norden och fem i övriga Europa, efter 1 % i kostnad per byte, mot börsernas snitt",
+    "rader": [
+     [
+      "Norden 2024–2026",
+      "23,9 %",
+      "14,0 %"
+     ],
+     [
+      "Europa 2024–2026 (nya börser)",
+      "14,3 %",
+      "11,0 %"
+     ],
+     [
+      "USA 2018–2026, utan kravet på medvind",
+      "10,7 %",
+      "12,9 % (indexfond)"
+     ]
+    ],
+    "kolumner": [
+     "Per år",
+     "Listan",
+     "Börsens snitt"
+    ],
+    "storsta_fall": -12.5
+   }
+  },
+  "medel": {
+   "chans": {
+    "upp": 0.59,
+    "upp_alla": 0.534,
+    "plus20": 0.296,
+    "plus20_alla": 0.247,
+    "minus20": 0.141,
+    "minus20_alla": 0.187,
+    "dagar": 126,
+    "antal": 3349,
+    "median": 0.0512,
+    "battre": 0.538
+   },
+   "forvantat": {
+    "snitt": 0.0465,
+    "spridning": 0.2735
+   },
+   "bevis": {
+    "ar": [
+     {
+      "ar": 2003,
+      "lista": 46.9,
+      "snitt": 43.2
+     },
+     {
+      "ar": 2004,
+      "lista": 23.6,
+      "snitt": 30.0
+     },
+     {
+      "ar": 2005,
+      "lista": 59.5,
+      "snitt": 52.3
+     },
+     {
+      "ar": 2006,
+      "lista": 46.2,
+      "snitt": 36.2
+     },
+     {
+      "ar": 2007,
+      "lista": 14.4,
+      "snitt": -2.0
+     },
+     {
+      "ar": 2008,
+      "lista": -52.2,
+      "snitt": -49.4
+     },
+     {
+      "ar": 2009,
+      "lista": 56.5,
+      "snitt": 76.2
+     },
+     {
+      "ar": 2010,
+      "lista": 33.9,
+      "snitt": 25.5
+     },
+     {
+      "ar": 2011,
+      "lista": -16.2,
+      "snitt": -24.2
+     },
+     {
+      "ar": 2012,
+      "lista": 27.8,
+      "snitt": 22.8
+     },
+     {
+      "ar": 2013,
+      "lista": 53.2,
+      "snitt": 37.2
+     },
+     {
+      "ar": 2014,
+      "lista": 24.6,
+      "snitt": 9.8
+     },
+     {
+      "ar": 2015,
+      "lista": 47.7,
+      "snitt": 25.4
+     },
+     {
+      "ar": 2016,
+      "lista": 14.2,
+      "snitt": 14.1
+     },
+     {
+      "ar": 2017,
+      "lista": 14.8,
+      "snitt": 12.0
+     },
+     {
+      "ar": 2018,
+      "lista": -15.3,
+      "snitt": -5.9
+     },
+     {
+      "ar": 2019,
+      "lista": 42.0,
+      "snitt": 32.7
+     },
+     {
+      "ar": 2020,
+      "lista": 46.4,
+      "snitt": 28.4
+     },
+     {
+      "ar": 2021,
+      "lista": 35.1,
+      "snitt": 24.0
+     },
+     {
+      "ar": 2022,
+      "lista": -6.5,
+      "snitt": -22.2
+     },
+     {
+      "ar": 2023,
+      "lista": 15.2,
+      "snitt": 9.7
+     },
+     {
+      "ar": 2024,
+      "lista": 21.6,
+      "snitt": 5.2
+     },
+     {
+      "ar": 2025,
+      "lista": 26.8,
+      "snitt": 13.0
+     },
+     {
+      "ar": 2026,
+      "lista": 4.0,
+      "snitt": 13.1
+     }
+    ],
+    "enhet": "Tio aktier i Norden, efter 1 % i kostnad per byte, mot snittet av alla nordiska aktier. Utan kravet på vinst, som bara går att prova från 2022",
+    "rader": [
+     [
+      "Norden 2003–2017",
+      "21,8 %",
+      "16,2 %"
+     ],
+     [
+      "Norden 2018–2026",
+      "17,1 %",
+      "9,6 %"
+     ],
+     [
+      "Europa 2003–2017 (nya börser)",
+      "23,6 %",
+      "13,8 %"
+     ],
+     [
+      "Europa 2018–2026 (nya börser)",
+      "12,1 %",
+      "6,4 %"
+     ]
+    ],
+    "kolumner": [
+     "Per år",
+     "Listan",
+     "Börsens snitt"
+    ],
+    "storsta_fall": -36.1,
+    "storsta_fall_alla": -38.1,
+    "fall_2008": -65.1,
+    "ar_battre": 19,
+    "ar_antal": 24
+   }
+  },
+  "kort": {
+   "granser": [
+    0.40772532188841204,
+    0.5757204169221337
+   ],
+   "kvantiler": {
+    "R": [
+     0.04,
+     0.0416,
+     0.0432,
+     0.0451,
+     0.0475,
+     0.0491,
+     0.0513,
+     0.0533,
+     0.056,
+     0.0588,
+     0.0619,
+     0.0654,
+     0.0696,
+     0.0737,
+     0.0792,
+     0.0871,
+     0.0975,
+     0.1089,
+     0.1278,
+     0.1588,
+     0.4886
+    ],
+    "VR": [
+     3.0003,
+     3.1175,
+     3.2614,
+     3.4055,
+     3.5502,
+     3.6927,
+     3.8855,
+     4.0742,
+     4.2934,
+     4.5385,
+     4.8364,
+     5.1489,
+     5.511,
+     6.0651,
+     6.5595,
+     7.2587,
+     8.3727,
+     9.7835,
+     11.7837,
+     17.3565,
+     482.4632
+    ],
+    "rm": [
+     0.7,
+     0.7133,
+     0.7283,
+     0.7431,
+     0.7586,
+     0.7734,
+     0.7882,
+     0.803,
+     0.8157,
+     0.8289,
+     0.8439,
+     0.8571,
+     0.8723,
+     0.8864,
+     0.8974,
+     0.9131,
+     0.9286,
+     0.9429,
+     0.9569,
+     0.9791,
+     1.0
+    ]
+   },
+   "chans": {
+    "svag": {
+     "upp": 0.552,
+     "plus20": 0.162,
+     "minus20": 0.086,
+     "dagar": 63,
+     "antal": 603,
+     "median": 0.0278,
+     "battre": 0.545
+    },
+    "vanlig": {
+     "upp": 0.533,
+     "plus20": 0.187,
+     "minus20": 0.06,
+     "dagar": 63,
+     "antal": 613,
+     "median": 0.0162,
+     "battre": 0.518
+    },
+    "stark": {
+     "upp": 0.578,
+     "plus20": 0.208,
+     "minus20": 0.099,
+     "dagar": 63,
+     "antal": 614,
+     "median": 0.0353,
+     "battre": 0.523
+    }
+   },
+   "forvantat": {
+    "snitt": 0.029,
+    "spridning": 0.1885
+   },
+   "bevis": {
+    "ar": [
+     {
+      "ar": 2004,
+      "lista": 20.8
+     },
+     {
+      "ar": 2005,
+      "lista": 33.0
+     },
+     {
+      "ar": 2006,
+      "lista": 30.0
+     },
+     {
+      "ar": 2007,
+      "lista": 20.4
+     },
+     {
+      "ar": 2008,
+      "lista": -16.1
+     },
+     {
+      "ar": 2009,
+      "lista": 8.9
+     },
+     {
+      "ar": 2010,
+      "lista": 13.5
+     },
+     {
+      "ar": 2011,
+      "lista": 0.1
+     },
+     {
+      "ar": 2012,
+      "lista": 5.7
+     },
+     {
+      "ar": 2013,
+      "lista": 47.9
+     },
+     {
+      "ar": 2014,
+      "lista": 17.6
+     },
+     {
+      "ar": 2015,
+      "lista": 40.0
+     },
+     {
+      "ar": 2016,
+      "lista": 3.9
+     },
+     {
+      "ar": 2017,
+      "lista": 30.4
+     },
+     {
+      "ar": 2018,
+      "lista": -0.2
+     },
+     {
+      "ar": 2019,
+      "lista": 32.0
+     },
+     {
+      "ar": 2020,
+      "lista": 26.2
+     },
+     {
+      "ar": 2021,
+      "lista": 23.1
+     },
+     {
+      "ar": 2022,
+      "lista": -14.1
+     },
+     {
+      "ar": 2023,
+      "lista": 3.0
+     },
+     {
+      "ar": 2024,
+      "lista": 12.1
+     },
+     {
+      "ar": 2025,
+      "lista": 24.3
+     },
+     {
+      "ar": 2026,
+      "lista": 4.9
+     }
+    ],
+    "enhet": "Tjugo lika stora köp samtidigt, efter 0,8 % i kostnad per affär. Snittet av Norden och övriga Europa. Utan bolagsgranskningen, som bara går att prova från 2022",
+    "rader": [
+     [
+      "Norden 2003–2017",
+      "14,1 %",
+      "−19 %"
+     ],
+     [
+      "Norden 2018–2026",
+      "12,0 %",
+      "−31 %"
+     ],
+     [
+      "Europa 2003–2017 (nya börser)",
+      "19,0 %",
+      "−24 %"
+     ],
+     [
+      "Europa 2018–2026 (nya börser)",
+      "10,5 %",
+      "−39 %"
+     ]
+    ],
+    "kolumner": [
+     "Tjugo köp åt gången",
+     "Per år",
+     "Största fall"
+    ],
+    "storsta_fall": -38.9
+   }
+  }
+ }
+}
