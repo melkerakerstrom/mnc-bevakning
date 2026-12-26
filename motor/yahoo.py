@@ -5,6 +5,7 @@ historik(sym)        Dagsdata som yfinance auto_adjust=True: OHLC justerad för 
 historik_alla(syms)  Samma för många symboler parallellt.
 spark(syms)          Senaste kurs, dagens högsta/lägsta och tid för upp till 20 symboler per anrop.
                      Används för de snabba skanningarna varannan minut.
+timdagar(sym)        Dagsstaplar byggda av timstaplar (ojusterade). Fyller hål när Yahoos dagsdata saknar en dag.
 """
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -68,6 +69,24 @@ def historik(sym, range_="1y"):
     df["Low"] = df[["Low", "Close"]].min(axis=1)
     df.attrs["ticker"] = sym
     return df, meta
+
+
+def timdagar(sym, range_="1mo"):
+    """Dagsstaplar (Open, High, Low, Close) ihopsatta av 60-minutersstaplar, ojusterade, index = datum (New York)."""
+    js = _get(CHART.format(quote(sym, safe="")), dict(range=range_, interval="60m", includePrePost="false"))
+    try:
+        res = js["chart"]["result"][0]
+        ts = res["timestamp"]
+        q = res["indicators"]["quote"][0]
+    except (TypeError, KeyError, IndexError):
+        return None
+    idx = pd.to_datetime(ts, unit="s", utc=True).tz_convert(NY).tz_localize(None)
+    df = pd.DataFrame({"Open": q.get("open"), "High": q.get("high"), "Low": q.get("low"), "Close": q.get("close")},
+                      index=idx).astype(float).dropna(subset=["Close"])
+    if not len(df):
+        return None
+    g = df.groupby(df.index.normalize())
+    return pd.DataFrame({"Open": g.Open.first(), "High": g.High.max(), "Low": g.Low.min(), "Close": g.Close.last()})
 
 
 def historik_alla(syms, range_="1y", tradar=8):
@@ -137,8 +156,9 @@ def uppdatera_idag(df, q):
     return df
 
 
-def medlemmar():
-    """Aktuella S&P 500-medlemmar med namn och sektor (Yahoo-symboler, punkt -> bindestreck)."""
+def medlemmar(cache=None):
+    """Aktuella S&P 500-medlemmar med namn och sektor (Yahoo-symboler, punkt -> bindestreck).
+    cache: csv-fil som skrivs vid lyckad hämtning och läses om källan inte svarar."""
     import io
     url = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
     for k in range(4):
@@ -147,9 +167,18 @@ def medlemmar():
             if r.status_code == 200:
                 df = pd.read_csv(io.StringIO(r.text))
                 df["ticker"] = df["Symbol"].str.replace(".", "-", regex=False)
-                return df[["ticker", "Security", "GICS Sector"]].rename(
+                ut = df[["ticker", "Security", "GICS Sector"]].rename(
                     columns={"Security": "namn", "GICS Sector": "sektor"}).drop_duplicates("ticker")
-        except requests.RequestException:
+                if len(ut) >= 450:
+                    if cache:
+                        ut.to_csv(cache, index=False)
+                    return ut
+        except (requests.RequestException, KeyError, ValueError):
             pass
         time.sleep(3 + 5 * k)
+    if cache:
+        import os
+        if os.path.exists(cache):
+            print("medlemslistan: källan svarar inte, använder sparad lista", cache, flush=True)
+            return pd.read_csv(cache)
     raise RuntimeError("kunde inte hämta medlemslistan")

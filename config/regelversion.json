@@ -1,0 +1,6 @@
+{
+ "version": "1.0",
+ "fran": "2026-12-17",
+ "namn": "Motvikt 1.0",
+ "beskrivning": "Motvikt som förregistrerad (köp på stängning vid signal i orolig marknad, sälj över gårdagens högsta, högst 10 dagar) med risknivåer 1.0: stop loss 4 ATR, rörlighetskrav på nivå 1, 2, 4, 5, ingen hävstång per affär."
+}

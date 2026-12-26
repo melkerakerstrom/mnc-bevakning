@@ -35,7 +35,7 @@ const NIVAFARG = ['#1F9E89', '#6E8B2F', '#2A7FD4', '#B57A22', '#C2553A'];
 
 const S = {
   data: null, niva: LS.get('niva', 3), kapital: LS.get('kapital', 100000), flik: 'idag', filter: LS.get('filter', 'alla'),
-  sok: '', visa: 40, key: null, etag: null, senast: 0, laddar: false, live: {},
+  sok: '', visa: 40, key: null, etag: null, senast: 0, laddar: false, live: {}, vniva: null,
 };
 if (LS.get('stor', false)) document.documentElement.classList.add('stor');
 
@@ -109,7 +109,18 @@ async function hamta(tyst) {
 
 /* ---------------------------------------------------------------- hjälp för nivå och storlek */
 const nivaInfo = n => (S.data?.risk?.nivaer || []).find(x => x.niva === n) || { niva: n, namn: 'Nivå ' + n };
-const nd = () => S.data?.nivaer?.[String(S.niva)] || { kop: [], salj: [], positioner: [], nav: [], affarer: [] };
+const TOM = { kop: [], salj: [], positioner: [], nav: [], affarer: [], spy: [], regelhistorik: [], rattelser: [], karna_hist: [] };
+const nd = () => S.data?.nivaer?.[String(S.niva)] || TOM;
+const vn = () => S.vniva || S.niva;                       // nivån som visas under Portföljer
+const ndv = () => S.data?.nivaer?.[String(vn())] || TOM;
+const bas = n => { const s = n.sammanfattning || {}; return s.nav ? s.nav / (1 + s.avkastning) : 100000; };
+const avkSerie = n => { const b = bas(n); return (n.nav || []).map(([d, v]) => [d, v / b - 1]); };
+const spySerie = n => { const b = bas(n); return (n.spy || []).map(([d, v]) => [d, v / b - 1]); };
+function investerat(n) {
+  const k = (n.karna_hist || []).slice(-1)[0];
+  const mr = k ? k[2] : 0, ka = k ? k[1] : 0;
+  return { aktier: mr, index: ka, kassa: 1 - mr - ka };
+}
 const usdsek = () => S.data?.marknad?.usdsek || 10;
 function storlek(vikt, kurs, hav = 1) {
   const belopp = vikt * S.kapital;
@@ -333,17 +344,38 @@ function renderAktier() {
 }
 
 function renderPortfolj() {
-  const d = S.data, n = nd(), sam = n.sammanfattning || {}, niv = nivaInfo(S.niva);
-  const start = n.nav?.[0]?.[1] ? n.nav[0][1] / (1 + 0) : 100000;
-  const skala = S.kapital / (sam.nav ? sam.nav / (1 + sam.avkastning) : 100000);
-  let h = `${sekHuvud(0, 'Modellportföljen', `Nivå ${S.niva} · ${esc(niv.namn)}`)}
+  const d = S.data, alla = [1, 2, 3, 4, 5].filter(i => d.nivaer?.[String(i)]);
+  const v = vn(), n = ndv(), sam = n.sammanfattning || {}, niv = nivaInfo(v);
+  const start = n.nav?.[0]?.[0] || n.start;
+  let h = `${sekHuvud(0, 'Alla nivåer sedan start', start ? 'sedan ' + esc(kortDatum(start)) : '')}
+    <div class="kort jmf">${jmfGraf(alla, v)}</div>
+    <div class="nivalista" role="radiogroup" aria-label="Visa risknivå">${alla.map(i => {
+      const x = d.nivaer[String(i)], s2 = x.sammanfattning || {}, inv = investerat(x), ni = nivaInfo(i);
+      const vinster = (x.affarer || []).filter(a => a.avk > 0).length;
+      return `<button data-vniva="${i}" role="radio" aria-checked="${i === v}" aria-pressed="${i === v}">
+        <span class="siffra" style="background:${NIVAFARG[i - 1]}">${i}</span>
+        <span><span class="t1">${esc(ni.namn)}${i === S.niva ? '<span class="din">Din nivå</span>' : ''}</span>
+          <span class="t2">${s2.affarer ? `${nf(s2.affarer)} affärer · ${nf(vinster)} vinster` : 'Inga affärer än'}</span><span class="t2">${pct(Math.max(0, inv.aktier + inv.index), 0, false)} investerat nu</span></span>
+        <span class="h num ${klass(s2.avkastning)}">${pct(s2.avkastning, 2)}<small>sämst ${pct(s2.storsta_nedgang, 1)}</small></span></button>`;
+    }).join('')}</div>`;
+
+  // den valda nivån i detalj
+  const skala = S.kapital / bas(n), inv = investerat(n);
+  h += `<div class="sek">${sekHuvud(1, `Nivå ${v} · ${esc(niv.namn)}`, v === S.niva ? '<span class="din">Din nivå</span>' : '')}
+    ${v !== S.niva ? `<div class="info">Du tittar på nivå ${v}. Dina köp- och säljråd och notiser följer nivå ${S.niva} (${esc(nivaInfo(S.niva).namn)}).
+      <div class="knapp-rad"><button class="knapp" data-niva="${v}">Byt till nivå ${v}</button><button class="knapp sek2" data-vniva="${S.niva}">Visa min nivå</button></div></div>` : ''}
     <div class="kort nav-kort"><div class="liten">Värde räknat på ditt kapital (${kr(S.kapital)})</div>
       <div class="stor num">${kr(n.nav_nu * skala)}</div>
       <div class="${klass(sam.avkastning)}">${pil(sam.avkastning)}${pct(sam.avkastning, 2)} sedan start · största nedgång ${pct(sam.storsta_nedgang, 1)}</div>
       ${grafNav(n)}
-      <div class="liten">Mörk linje: modellportföljen. Ljus linje: S&amp;P 500 (SPY) med samma startbelopp.</div></div>`;
-  h += `<div class="sek">${sekHuvud(1, 'Aktier i portföljen', `${n.positioner.length} av ${niv.platser || 10} platser`)}`;
-  if (!n.positioner.length) h += `<div class="kort tomt"><b>Inga aktier just nu</b>Modellen köper när en köpsignal kommer i en orolig marknad${niv.kvalitet_min ? `, i aktier som rört sig mer än ${pct(kvalGrans(), 0, false)}` : ''}.</div>`;
+      <div class="liten">Tjock linje: nivå ${v}. Tunn linje: S&amp;P 500 (SPY) med samma startbelopp.${(n.regelhistorik || []).length > 1 ? ' Streckad lodrät linje: nya regler från den dagen; allt före den visas som det faktiskt blev.' : ''}</div>
+      <div class="expo" role="img" aria-label="Investerat nu: aktier ${pct(inv.aktier, 0, false)}, indexfond ${pct(inv.index, 0, false)}, kassa ${pct(inv.kassa, 0, false)}">
+        ${inv.aktier > 0.002 ? `<span style="flex:${inv.aktier};background:var(--ink)"></span>` : ''}${inv.index > 0.002 ? `<span style="flex:${inv.index};background:var(--brass)"></span>` : ''}${inv.kassa > 0.002 ? `<span style="flex:${inv.kassa};background:var(--rule)"></span>` : ''}</div>
+      <div class="expo-leg"><span><i style="background:var(--ink)"></i>Aktier ${pct(inv.aktier, 0, false)}</span><span><i style="background:var(--brass)"></i>Indexfond ${pct(inv.index, 0, false)}</span><span><i style="background:var(--rule)"></i>${inv.kassa >= 0 ? 'Kassa' : 'Lånat'} ${pct(Math.abs(inv.kassa), 0, false)}</span></div></div>
+    ${(n.rattelser || []).filter(r => r.andrat !== false).map(r => `<div class="info"><b>Rättad ${esc(datumText(r.datum, { day: 'numeric', month: 'long' }))}:</b> ${esc(r.orsak)}</div>`).join('')}</div>`;
+
+  h += `<div class="sek">${sekHuvud(2, 'Aktier i portföljen', `${n.positioner.length} av ${niv.platser || 10} platser`)}`;
+  if (!n.positioner.length) h += `<div class="kort tomt"><b>Inga aktier just nu</b>Nivå ${v} köper när en köpsignal kommer i en orolig marknad${niv.kvalitet_min ? `, i aktier som rört sig mer än ${pct(kvalGrans(), 0, false)}` : ''}.</div>`;
   n.positioner.forEach(p => {
     const a = aktie(p.t) || {}, pris = a.pris ?? p.pris, avk = pris / p.in_kurs - 1;
     const antal = Math.floor((p.vikt || 0) * S.kapital / (p.in_kurs * usdsek()));
@@ -360,14 +392,78 @@ function renderPortfolj() {
   });
   h += `</div>`;
   const aff = (n.affarer || []).slice().reverse();
-  h += `<div class="sek">${sekHuvud(2, 'Avslutade affärer', sam.affarer ? `${sam.affarer} st · träff ${pct(sam.traff, 0, false)} · snitt ${pct(sam.snitt, 2)}` : '')}`;
+  const flerVer = (n.regelhistorik || []).length > 1;
+  h += `<div class="sek">${sekHuvud(3, 'Avslutade affärer', sam.affarer ? `${sam.affarer} st · träff ${pct(sam.traff, 0, false)} · snitt ${pct(sam.snitt, 2)}` : '')}`;
   h += aff.length ? `<ul class="lista">${aff.map(a => `<li><button data-aktie="${esc(a.t)}"><span class="chip c-${a.avk > 0 ? 'kop' : 'avvakta'}">${a.avk > 0 ? 'Vinst' : 'Förlust'}</span>
-      <span><span class="n1">${esc(a.namn)}</span><span class="n2">${esc(kortDatum(a.in_datum))} → ${esc(kortDatum(a.ut_datum))} · ${esc(orsakKort(a.orsak))}</span></span>
+      <span><span class="n1">${esc(a.namn)}${flerVer && a.v ? `<span class="vtag">regler ${esc(a.v)}</span>` : ''}</span><span class="n2">${esc(kortDatum(a.in_datum))} → ${esc(kortDatum(a.ut_datum))} · ${esc(orsakKort(a.orsak))}</span></span>
       <span class="h num ${klass(a.avk)}" style="font-weight:700">${pil(a.avk)}${pct(a.avk, 1)}</span></button></li>`).join('')}</ul>`
-    : `<div class="kort tomt"><b>Inga avslutade affärer än</b>Modellportföljen startade ${esc(datumText(n.nav?.[0]?.[0], { day: 'numeric', month: 'long' }))}. Historiskt vinner ungefär två av tre affärer.</div>`;
+    : `<div class="kort tomt"><b>Inga avslutade affärer än</b>Nivå ${v} följs sedan ${esc(datumText(start, { day: 'numeric', month: 'long' }))}. Historiskt vinner ungefär två av tre affärer.</div>`;
   h += `</div>`;
-  h += `<div class="sek">${sekHuvud(3, 'Strategin historiskt', 'backtest per år')}${arsStaplar()}</div>`;
+  h += `<div class="sek">${sekHuvud(4, 'Nivån historiskt', 'backtest per år')}${arsStaplar(v)}</div>`;
   $('#v-portfolj').innerHTML = h;
+}
+
+/* Avkastning sedan start för alla nivåer (procent), vald nivå framhävd, S&P 500 streckad. */
+const JMF = { W: 340, H: 200, PL: 40, PR: 70, PT: 10, PB: 22 };
+function jmfData(alla) {
+  const d = S.data, ser = {};
+  alla.forEach(i => ser[i] = avkSerie(d.nivaer[String(i)]));
+  const ref = d.nivaer[String(vn())] || d.nivaer[String(alla[0])];
+  ser.spy = spySerie(ref);
+  const datum = [...new Set(Object.values(ser).flatMap(s => s.map(x => x[0])))].sort();
+  return { ser, datum };
+}
+function jmfGraf(alla, v) {
+  const { ser, datum } = jmfData(alla), { W, H, PL, PR, PT, PB } = JMF;
+  if (datum.length < 2) return `<p class="liten">Grafen fylls på för varje handelsdag.</p>`;
+  const vals = Object.values(ser).flatMap(s => s.map(x => x[1])).concat([0]);
+  let mn = Math.min(...vals), mx = Math.max(...vals); const pad = Math.max((mx - mn) * 0.12, 0.002); mn -= pad; mx += pad;
+  const ix = Object.fromEntries(datum.map((d, i) => [d, i]));
+  const X = d => PL + ix[d] / (datum.length - 1) * (W - PL - PR), Y = y => PT + (mx - y) / (mx - mn) * (H - PT - PB);
+  const linje = (s, attr) => s.length > 1 ? `<polyline points="${s.map(([d, y]) => `${X(d).toFixed(1)},${Y(y).toFixed(1)}`).join(' ')}" fill="none" ${attr} vector-effect="non-scaling-stroke"/>` : '';
+  // y-axel: 3 jämna steg
+  const steg = [mn + pad, (mn + mx) / 2, mx - pad];
+  const grid = steg.map(y => `<line x1="${PL}" x2="${W - PR}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--rule)" stroke-width="1"/><text x="${PL - 6}" y="${Y(y) + 4}" text-anchor="end" class="axel">${pct(y, Math.abs(mx - mn) < 0.03 ? 1 : 0)}</text>`).join('');
+  const noll = `<line x1="${PL}" x2="${W - PR}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 3"/>`;
+  const xet = [datum[0], datum[datum.length - 1]].map((d, k) => `<text x="${X(d)}" y="${H - 6}" text-anchor="${k ? 'end' : 'start'}" class="axel">${esc(kortDatum(d))}</text>`).join('');
+  const regel = (ndv().regelhistorik || []).slice(1).filter(r => ix[r.fran] != null).map(r =>
+    `<line x1="${X(r.fran)}" x2="${X(r.fran)}" y1="${PT}" y2="${H - PB}" stroke="var(--brass)" stroke-width="1.5" stroke-dasharray="4 3"/><text x="${X(r.fran) + 4}" y="${PT + 10}" class="axel" fill="var(--brass-text)">Regler ${esc(r.version)}</text>`).join('');
+  const sist = s => s[s.length - 1];
+  const yv = Y(sist(ser[v])?.[1] ?? 0), ys = Y(sist(ser.spy)?.[1] ?? 0);
+  const [ly, lsy] = Math.abs(yv - ys) < 14 ? (yv <= ys ? [yv - 7, yv + 7] : [yv + 7, yv - 7]) : [yv, ys];
+  return `<figure data-jmf style="margin:0">
+    <figcaption class="liten">Avkastning sedan start per nivå, efter kostnader. Tryck på en nivå nedan för att se den.</figcaption>
+    <div style="position:relative"><svg class="graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Avkastning sedan start för alla nivåer och S&P 500">
+      ${grid}${noll}${xet}${regel}
+      ${alla.filter(i => i !== v).map(i => linje(ser[i], `stroke="${NIVAFARG[i - 1]}" stroke-opacity=".45" stroke-width="1.5"`)).join('')}
+      ${linje(ser.spy, 'stroke="var(--behall)" stroke-width="1.8" stroke-dasharray="5 4"')}
+      ${linje(ser[v], 'stroke="var(--ink)" stroke-width="2.8"')}
+      <circle cx="${W - PR + 13}" cy="${ly}" r="7" fill="${NIVAFARG[v - 1]}"/><text x="${W - PR + 13}" y="${ly + 3.5}" text-anchor="middle" style="font:700 10px var(--sans)" fill="#fff">${v}</text>
+      <text x="${W - PR + 24}" y="${ly + 4}" class="etikett-linje" fill="var(--ink)">${pct(sist(ser[v])?.[1], 1)}</text>
+      <text x="${W - PR + 6}" y="${lsy + 4}" class="etikett-linje" fill="var(--muted)">S&amp;P ${pct(sist(ser.spy)?.[1], 1)}</text>
+      <line class="kors" x1="0" x2="0" y1="${PT}" y2="${H - PB}" stroke="var(--muted)" stroke-width="1" style="display:none"/>
+    </svg><div class="tips num" style="display:none"></div></div>
+    <p class="liten" style="margin:6px 0 0">Tjock linje: nivå ${v}. Tunna färgade: övriga nivåer. Streckad: S&amp;P 500.</p></figure>`;
+}
+function jmfHover(e) {
+  const fig = e.target.closest?.('[data-jmf]'); if (!fig || !S.data) return;
+  const alla = [1, 2, 3, 4, 5].filter(i => S.data.nivaer?.[String(i)]), { ser, datum } = jmfData(alla), { W, PL, PR } = JMF;
+  const svg = fig.querySelector('svg'), r = svg.getBoundingClientRect(), pt = e.touches ? e.touches[0] : e;
+  const x = (pt.clientX - r.left) / r.width * W;
+  const i = Math.max(0, Math.min(datum.length - 1, Math.round((x - PL) / (W - PL - PR) * (datum.length - 1))));
+  const dag = datum[i], xs = PL + i / (datum.length - 1) * (W - PL - PR);
+  const kors = svg.querySelector('.kors'), tips = fig.querySelector('.tips');
+  kors.setAttribute('x1', xs); kors.setAttribute('x2', xs); kors.style.display = '';
+  const varde = s => (s.find(x => x[0] === dag) || [])[1];
+  tips.innerHTML = `<b>${esc(datumText(dag, { weekday: 'short', day: 'numeric', month: 'short' }))}</b>` +
+    alla.map(n => `<div class="r ${n === vn() ? 'v' : ''}"><span class="prick-n" style="background:${NIVAFARG[n - 1]}">${n}</span><span>${esc(nivaInfo(n).namn)}</span><span class="${klass(varde(ser[n]))}">${pct(varde(ser[n]), 2)}</span></div>`).join('') +
+    `<div class="r"><span></span><span>S&amp;P 500</span><span>${pct(varde(ser.spy), 2)}</span></div>`;
+  tips.style.display = ''; const vx = xs / W * r.width;
+  tips.style.left = Math.min(Math.max(0, vx - 90), r.width - 178) + 'px';
+}
+function jmfSlut(e) {
+  const fig = e.target.closest?.('[data-jmf]'); if (!fig) return;
+  fig.querySelector('.kors').style.display = 'none'; fig.querySelector('.tips').style.display = 'none';
 }
 const orsakKort = o => ({ 'målet nått': 'take profit', 'stop loss': 'stop loss', 'tidsgräns 10 dagar': 'tidsgräns' }[o] || o || '');
 
@@ -376,14 +472,18 @@ function grafNav(n) {
   if (a.length < 2) return `<p class="liten" style="margin-top:10px">Grafen fylls på för varje handelsdag.</p>`;
   const W = 600, H = 190, alla = a.map(x => x[1]).concat(b.map(x => x[1]));
   const mn = Math.min(...alla), mx = Math.max(...alla), sp = mx - mn || 1;
-  const xy = (s) => s.map((p, i) => `${(i / (s.length - 1) * (W - 8) + 4).toFixed(1)},${(H - 10 - (p[1] - mn) / sp * (H - 20)).toFixed(1)}`).join(' ');
+  const X = i => i / (a.length - 1) * (W - 8) + 4;
+  const xy = (s) => s.map((p, i) => `${X(i).toFixed(1)},${(H - 10 - (p[1] - mn) / sp * (H - 20)).toFixed(1)}`).join(' ');
+  const dix = Object.fromEntries(a.map((p, i) => [p[0], i]));
+  const regel = (n.regelhistorik || []).slice(1).filter(r => dix[r.fran] != null)
+    .map(r => `<line x1="${X(dix[r.fran])}" x2="${X(dix[r.fran])}" y1="4" y2="${H - 4}" stroke="var(--brass)" stroke-width="2" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/>`).join('');
   return `<svg class="graf" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Modellportföljen jämfört med S&P 500">
-    <polyline points="${xy(b)}" fill="none" stroke="var(--chart-spy,#9AA8BA)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+    ${regel}<polyline points="${xy(b)}" fill="none" stroke="var(--chart-spy,#9AA8BA)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
     <polyline points="${xy(a)}" fill="none" stroke="var(--ink)" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
-function arsStaplar() {
-  const R = S.data.risk || {}, A = R.ar, c = 'A' + S.niva, niv = nivaInfo(S.niva);
+function arsStaplar(niva = S.niva) {
+  const R = S.data.risk || {}, A = R.ar, c = 'A' + niva, niv = nivaInfo(niva);
   if (!A?.ar?.length) return '';
   const ar = A.ar.map((a, i) => ({ ar: a, niva: A[c][i], spy: A.SPY[i] })).filter(r => ok(r.niva) && ok(r.spy));
   const nk = niv.stats?.OOS, sk = R.spy?.OOS;
@@ -396,7 +496,7 @@ function arsStaplar() {
   };
   return `<div class="kort" style="padding:14px 16px">
     ${nk && sk ? `<p style="margin:0 0 10px">2015–2026: <b>${pct(nk.cagr, 1)}</b> per år med största nedgång <b>${pct(nk.mdd, 0)}</b>, mot S&amp;P 500 ${pct(sk.cagr, 1)} och ${pct(sk.mdd, 0)}.</p>` : ''}
-    ${ar.map(rad).join('')}<p class="liten" style="margin:10px 0 0">Mörk stapel: ${esc(niv.namn)} (nivå ${S.niva}). Grå: S&amp;P 500. Backtest på historiska S&amp;P 500-medlemmar, efter kostnader. Siffran till höger är din nivå.</p></div>`;
+    ${ar.map(rad).join('')}<p class="liten" style="margin:10px 0 0">Mörk stapel: ${esc(niv.namn)} (nivå ${niva}). Grå: S&amp;P 500. Backtest på historiska S&amp;P 500-medlemmar, efter kostnader. Siffran till höger är din nivå.</p></div>`;
 }
 
 function renderMer() {
@@ -408,7 +508,7 @@ function renderMer() {
       return `<button data-niva="${n.niva}" role="radio" aria-pressed="${n.niva === S.niva}" aria-checked="${n.niva === S.niva}">
         <span class="siffra" style="background:${NIVAFARG[n.niva - 1]}">${n.niva}</span>
         <span><b>${esc(n.namn)}</b>${n.niva === 3 ? ' <span class="liten">(Motvikt)</span>' : ''}<br><span class="liten">${esc(n.beskrivning || '')}</span></span>
-        <span class="ut">${st ? `<b>${pct(st.cagr, 0)}/år</b>sämst ${pct(st.mdd, 0)}` : ''}</span></button>`;
+        <span class="ut">${st ? `<b>${pct(st.cagr, 0)}/år</b>sämst ${pct(st.mdd, 0)}` : ''}${d.nivaer?.[String(n.niva)] ? `<br><span class="${klass(d.nivaer[String(n.niva)].sammanfattning?.avkastning)}">${pct(d.nivaer[String(n.niva)].sammanfattning?.avkastning, 1)} sedan start</span>` : ''}</span></button>`;
     }).join('')}</div>
     <div class="kort" style="padding:14px 16px;margin-top:12px"><b>${esc(niv.namn)}</b> i siffror
       <dl class="rader" style="margin:6px 0 0;padding:0">
@@ -612,13 +712,14 @@ function byt(flik) {
   window.scrollTo({ top: 0 });
 }
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-flik],[data-ga],[data-filter],[data-aktie],[data-niva],#visa-fler,#ark-bak,.stang,#notis-pa,#notis-av,#stor-text,#las-om');
+  const el = e.target.closest('[data-flik],[data-ga],[data-filter],[data-aktie],[data-niva],[data-vniva],#visa-fler,#ark-bak,.stang,#notis-pa,#notis-av,#stor-text,#las-om');
   if (!el) return;
   if (el.dataset.flik) return byt(el.dataset.flik);
   if (el.dataset.filter) { e.preventDefault(); S.filter = S.filter === el.dataset.filter ? 'alla' : el.dataset.filter; S.visa = 40; LS.set('filter', S.filter); if (el.dataset.ga) byt(el.dataset.ga); renderAktier(); return; }
   if (el.dataset.ga) return byt(el.dataset.ga);
   if (el.dataset.aktie) return oppnaAktie(el.dataset.aktie);
-  if (el.dataset.niva) { S.niva = +el.dataset.niva; LS.set('niva', S.niva); rita(); if (LS.get('reg', null)) slaPaNotiser(); return; }
+  if (el.dataset.vniva) { S.vniva = +el.dataset.vniva; renderPortfolj(); return; }
+  if (el.dataset.niva) { S.niva = +el.dataset.niva; S.vniva = S.niva; LS.set('niva', S.niva); rita(); if (LS.get('reg', null)) slaPaNotiser(); return; }
   if (el.id === 'visa-fler') { S.visa += 60; renderAktier(); return; }
   if (el.id === 'ark-bak' || el.classList.contains('stang')) return stangArk();
   if (el.id === 'notis-pa') { LS.set('namn', ($('#enhet')?.value || '').trim()); return slaPaNotiser(false); }
@@ -635,8 +736,8 @@ document.addEventListener('change', e => {
   if (e.target.id === 'enhet') LS.set('namn', e.target.value.trim());
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') stangArk(); });
-['pointermove', 'touchmove'].forEach(t => document.addEventListener(t, kurvHover, { passive: true }));
-['pointerleave', 'touchend', 'pointerout'].forEach(t => document.addEventListener(t, e => { if (e.type !== 'pointerout' || !e.relatedTarget?.closest?.('[data-kurva]')) kurvSlut(e); }, { passive: true }));
+['pointermove', 'touchmove'].forEach(t => document.addEventListener(t, e => { kurvHover(e); jmfHover(e); }, { passive: true }));
+['pointerleave', 'touchend', 'pointerout'].forEach(t => document.addEventListener(t, e => { if (e.type !== 'pointerout' || !e.relatedTarget?.closest?.('[data-kurva],[data-jmf]')) { kurvSlut(e); jmfSlut(e); } }, { passive: true }));
 addEventListener('mnc-data', () => visa(window.MNC_DATA));
 addEventListener('hashchange', () => { const f = location.hash.slice(1); if (['idag', 'aktier', 'portfolj', 'mer'].includes(f)) byt(f); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) hamta(true); });

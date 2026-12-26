@@ -72,7 +72,15 @@ python -m motor.kor init --papper <mapp med positioner.csv och nav.csv>   # star
 python -m motor.kor skanna                                                # en skanning, skriver lokal/ut/
 python -m motor.kor skanna --tid 2026-12-17T15:35                         # låtsas att klockan är 15:35 i New York
 python verktyg/forhandsvisning.py 2026-12-17T15:35                        # fristående förhandsvisning
+python -m motor.kor ratta --fran 2026-12-23 --orsak "..."                 # gör om bokföringen efter ett datafel
 ```
+
+**Datakontroll:** saknas en handelsdag i Yahoos dagsdata (hände 22 dec 2026) fylls den med dagsstaplar byggda av
+timdata. Går det inte bokförs dagen inte förrän datan finns, så att inget säljs på fel nivå.
+
+**Regelversioner:** `config/regelversion.json` anger vilka regler som gäller. När versionen byts får varje nivå en ny
+rad i sin regelhistorik från och med nästa bokförda dag. Tidigare dagar och affärer behåller sin version och räknas
+aldrig om; appen visar regelbytet som en streckad linje i graferna.
 
 Filer: `motor/` (yahoo, regler, signaler, regler_app, risk, portfolj, notiser, krypto, kor), `docs/` (appen),
 `config/` (strategi, risknivåer, statistik, börskalender 2026–2028, S&P 500-historik för kärnan), `verktyg/`.

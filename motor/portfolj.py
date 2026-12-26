@@ -180,7 +180,8 @@ def bokfor(st, niva, dag, sig, hist, kw, spx_vol20, vix_forra, irx, kostnad_bp=(
         pos["del"] = pos.pop("del_")
         st["positioner"].append(pos)
         t = dict(datum=dag_s, ticker=tk, del_="aktie", handling="köp", andelar=andelar, kurs=px, belopp=belopp,
-                 kostnad=k, orsak="återgång i oro", avk=None)
+                 kostnad=k, orsak="återgång i oro", avk=None,
+                 pos={kk: pos[kk] for kk in ("signal_datum", "stop", "kval", "havstang", "vikt", "atr")})
         st["transaktioner"].append(t)
         gjort["kop"].append(t)
     # kärnan
@@ -205,12 +206,14 @@ def bokfor(st, niva, dag, sig, hist, kw, spx_vol20, vix_forra, irx, kostnad_bp=(
                      kurs=px, belopp=diff * px, kostnad=k, orsak=f"kärnan till {mal:.0%} (från {nu_w:.0%})", avk=None)
             st["transaktioner"].append(t)
             gjort["karna"] = t
+    ver = (st.get("regelhistorik") or [{}])[-1].get("version", "1.0")
     for t in st["transaktioner"]:
         if "del_" in t:
             t["del"] = t.pop("del_")
+        t.setdefault("v", ver)
     navn = nav(st, hist, dag)
     st["nav"].append(dict(datum=dag_s, nav=navn, kassa=st["kassa"], karna=mal, mr=mr_exp(st, hist, dag),
-                          n=len([p for p in st["positioner"] if p["del"] == "aktie"])))
+                          n=len([p for p in st["positioner"] if p["del"] == "aktie"]), v=ver))
     st["senast_bokford"] = dag_s
     st["beslut"] = None
     return gjort

@@ -43,7 +43,8 @@
   <main>
     <section class="vy aktiv" id="v-idag" aria-label="Idag"></section>
     <section class="vy" id="v-aktier" aria-label="Köpläge"></section>
-    <section class="vy" id="v-portfolj" aria-label="Portfölj"></section>
+    <section class="vy" id="v-portfolj" aria-label="Portföljer"></section>
+    <section class="vy" id="v-par" aria-label="Par"></section>
     <section class="vy" id="v-mer" aria-label="Inställningar"></section>
     <footer class="fot">
       <img src="ikoner/ikon-96.png" alt="">
@@ -57,7 +58,9 @@
     <button data-flik="aktier">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V14"/><path d="M10 20V10"/><path d="M15 20V6"/><path d="M20 20V3"/></svg>Köpläge</button>
     <button data-flik="portfolj">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 4 8-9"/><path d="M14 6h6v6"/></svg>Portfölj</button>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 4 8-9"/><path d="M14 6h6v6"/></svg>Portföljer</button>
+    <button data-flik="par" id="flik-par" class="dold">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="4.5"/><circle cx="16" cy="12" r="4.5"/></svg>Par</button>
     <button data-flik="mer">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Inställningar</button>
   </nav>

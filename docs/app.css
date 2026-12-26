@@ -188,7 +188,7 @@ details.mer[open]>summary::after{content:" ‹"}
 
 /* bottenmeny */
 .meny{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-top:1px solid var(--rule);
-  padding:6px 8px calc(6px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom));display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 .meny button{all:unset;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;font-size:12px;
   font-weight:600;color:var(--muted);cursor:pointer;min-height:48px;justify-content:center;position:relative}
 .meny button[aria-current=page]{color:var(--ink)}
@@ -230,3 +230,32 @@ details.mer[open]>summary::after{content:" ‹"}
 .kurva .etikett-linje{font:600 11.5px var(--sans)}
 .kurva .tips{position:absolute;top:4px;width:150px;padding:6px 8px;border-radius:8px;background:var(--surface);
   border:1px solid var(--rule);box-shadow:var(--shadow);font-size:13px;line-height:1.35;pointer-events:none}
+
+/* portföljer: alla nivåer sedan start */
+.jmf{padding:16px 16px 12px}
+.jmf .graf{height:auto;aspect-ratio:340/200;touch-action:pan-y;margin-top:6px}
+.jmf .axel{font:11px var(--sans);fill:var(--muted)}
+.jmf .etikett-linje{font:600 11.5px var(--sans)}
+.jmf .tips{position:absolute;top:2px;min-width:168px;padding:8px 10px;border-radius:10px;background:var(--surface);
+  border:1px solid var(--rule);box-shadow:var(--shadow);font-size:13px;line-height:1.45;pointer-events:none}
+.jmf .tips .r{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center}
+.jmf .tips .r.v{font-weight:700}
+.prick-n{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;color:#fff;font:700 11px var(--sans)}
+.nivalista{display:grid;gap:8px;margin-top:12px}
+.nivalista button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;
+  padding:12px 14px;border-radius:14px;background:var(--surface);border:2px solid var(--rule);cursor:pointer;min-height:64px}
+.nivalista button[aria-pressed=true]{border-color:var(--ink);box-shadow:var(--shadow)}
+.nivalista button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.nivalista .siffra{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-family:var(--serif);font-size:21px;color:#fff}
+.nivalista .t1{font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.nivalista .t2{display:block;font-size:14px;color:var(--muted);line-height:1.35}
+.nivalista .h{text-align:right;font-weight:700;font-size:19px}
+.nivalista .h small{display:block;font-weight:500;font-size:12px}
+.din{font:700 11px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--brass-text);border:1px solid var(--brass);
+  border-radius:999px;padding:1px 7px}
+.expo{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--surface-2);margin:12px 0 8px;gap:2px}
+.expo span{display:block;height:100%}
+.expo-leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--muted)}
+.expo-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.knapp-rad{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.vtag{font:600 11px var(--sans);color:var(--muted);border:1px solid var(--rule);border-radius:6px;padding:0 5px;margin-left:6px}

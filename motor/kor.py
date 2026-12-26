@@ -28,6 +28,7 @@ STRAT = json.load(open(os.path.join(ROT, "config", "strategi.json"), encoding="u
 KAL = json.load(open(os.path.join(ROT, "config", "kalender.json"), encoding="utf-8"))
 STAT = json.load(open(os.path.join(ROT, "config", "statistik.json"), encoding="utf-8"))
 APPCFG = json.load(open(os.path.join(ROT, "config", "app.json"), encoding="utf-8"))
+REGLER = json.load(open(os.path.join(ROT, "config", "regelversion.json"), encoding="utf-8"))
 STANGT = {pd.Timestamp(d).date() for d in KAL["stangt"]}
 HALV = {pd.Timestamp(d).date() for d in KAL["halvdag_1300"]}
 EXTRA = {"^GSPC": "2y", "^VIX": "3mo", "^IRX": "1mo", "SPY": "1y", "SEK=X": "1mo"}
@@ -133,14 +134,35 @@ class Motor:
         self.st.setdefault("nivaer", {})
         self.st.setdefault("notiser", {"skickade": []})
         self.st.setdefault("prenumeranter", [])
+        self.st.setdefault("rattelser", [])
+        self.migrera()
         self.hist = {}
         self.mem = None
         self.hamtad = None
 
+    # --- regelversioner
+    def migrera(self):
+        """Ger äldre tillstånd regelhistorik och versionsmärkning (allt före versionsmärkningen var 1.0)."""
+        for st in self.st["nivaer"].values():
+            if not st.get("regelhistorik"):
+                st["regelhistorik"] = [dict(version="1.0", fran=st.get("start"), namn="Motvikt 1.0")]
+            for r in st.get("nav", []):
+                r.setdefault("v", "1.0")
+            for t in st.get("transaktioner", []):
+                t.setdefault("v", "1.0")
+
+    def regelbyte(self, st, dag):
+        """Lägger till en ny regelversion i nivåns historik från och med 'dag'. Tidigare bokföring rörs inte."""
+        h = st.setdefault("regelhistorik", [])
+        if not h or h[-1]["version"] != REGLER["version"]:
+            h.append(dict(version=REGLER["version"], fran=str(dag), namn=REGLER.get("namn"),
+                          beskrivning=REGLER.get("beskrivning")))
+            logg(f"nivå {st['niva']}: regelversion {REGLER['version']} gäller från {dag}")
+
     # --- data
     def hamta(self):
         t0 = time.time()
-        self.mem = Y.medlemmar().set_index("ticker")
+        self.mem = Y.medlemmar(os.path.join(self.ut, "medlemmar.csv") if self.ut else None).set_index("ticker")
         agda = {p["ticker"] for n in self.st["nivaer"].values() for p in n.get("positioner", [])}
         syms = list(self.mem.index) + sorted(agda - set(self.mem.index))
         h, _ = Y.historik_alla(syms, "1y")
@@ -154,6 +176,80 @@ class Motor:
         self.hist = h
         self.hamtad = dt.datetime.now(NY)
         logg(f"historik: {len(h)} symboler på {time.time() - t0:.0f} s")
+        self.hal = self.fyll_hal()
+
+    # --- hål i dagsdata
+    def forvantade_dagar(self, fran, till):
+        d, ut = fran, []
+        while d <= till:
+            if handelsdag(d):
+                ut.append(pd.Timestamp(d))
+            d += dt.timedelta(days=1)
+        return ut
+
+    def fyll_hal(self, dagar_bak=40):
+        """Yahoo tappar ibland en hel handelsdag i dagsdatan (22 dec 2026). Det ger fel 'gårdagens högsta' och fel
+        säljbeslut. Saknade dagar de senaste ~25 handelsdagarna fylls med dagsstaplar från timdata. Returnerar de
+        hål som inte gick att fylla {symbol: [datum]}."""
+        t0 = time.time()
+        sista = self.senast_avslutad(dt.datetime.now(NY))
+        vant = self.forvantade_dagar(sista - dt.timedelta(days=dagar_bak), sista)
+        kolla = [s for s in self.hist if s in self.mem.index or s in ("SPY", "^GSPC", "^VIX")]
+        saknas = {}
+        for s in kolla:
+            df = self.hist[s]
+            m = [d for d in vant if d >= df.index[0] and d not in df.index]
+            if m:
+                saknas[s] = m
+        if not saknas:
+            return {}
+        logg(f"hål i dagsdata: {len(saknas)} symboler, t.ex. {list(saknas.items())[:2]}")
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(8) as ex:
+            tim = dict(zip(saknas, ex.map(lambda s: Y.timdagar(s, "3mo"), saknas)))
+        kvar = {}
+        for s, m in saknas.items():
+            t, df = tim.get(s), self.hist[s]
+            if t is None:
+                kvar[s] = m
+                continue
+            nya = {}
+            for d in m:
+                if d not in t.index:
+                    continue
+                # justeringsfaktor (utdelningar) från närmaste följande dag som finns i båda
+                f = 1.0
+                for e in df.index[df.index > d]:
+                    if e in t.index and t.Close[e] > 0:
+                        f = float(df.Close[e] / t.Close[e])
+                        break
+                r = t.loc[d]
+                nya[d] = dict(Open=r.Open * f, High=r.High * f, Low=r.Low * f, Close=r.Close * f, Volume=0.0)
+            if nya:
+                df = pd.concat([df, pd.DataFrame.from_dict(nya, orient="index")]).sort_index()
+                df.attrs["ticker"] = s
+                self.hist[s] = df
+            rest = [d for d in m if d not in nya]
+            if rest:
+                kvar[s] = rest
+        if "^GSPC" in saknas:
+            g = self.hist["^GSPC"]
+            self.spx_lang = pd.concat([self.spx_lang[self.spx_lang.index < g.index[0]], g.Close]).sort_index()
+        logg(f"hål fyllda med timdata på {time.time() - t0:.0f} s; kvar: {len(kvar)} symboler")
+        return kvar
+
+    def data_klar(self, st, d):
+        """Finns dagsstapel för dag d och föregående handelsdag för SPY och alla aktier nivån äger?"""
+        d = pd.Timestamp(d)
+        prev = self.forvantade_dagar(d.date() - dt.timedelta(days=10), d.date() - dt.timedelta(days=1))[-1:]
+        for tk in ["SPY"] + [p["ticker"] for p in st["positioner"] if p["del"] == "aktie"]:
+            df = self.hist.get(tk)
+            if df is None:
+                return False, tk
+            for x in [d] + prev:
+                if x >= df.index[0] and x not in df.index:
+                    return False, f"{tk} {x.date()}"
+        return True, ""
 
     def uppdatera(self):
         t0 = time.time()
@@ -250,6 +346,63 @@ class Motor:
             self.st["nivaer"][str(n)] = st
         logg("modellportföljer startade från papperhandeln", dag)
 
+    # --- rättelse av bokföring efter datafel
+    def ratta(self, fran, orsak):
+        """Gör om bokföringen från och med 'fran' för alla nivåer, på stängningskurser (efter att hål fyllts).
+        Används bara när kursdata var fel; resultat före ett regelbyte räknas aldrig om med nya regler.
+        Gamla tillståndet sparas i rattelser[].arkiv (sammanfattning) och i en fil bredvid tillståndet."""
+        fran = pd.Timestamp(fran)
+        if self.fil:
+            skriv_json(self.fil.replace(".json", f"_fore_rattelse_{dt.date.today()}.json"),
+                       krypto.kryptera(self.st, self.key) if self.key else self.st)
+        for key, st in self.st["nivaer"].items():
+            n = int(key)
+            nav = [r for r in st["nav"] if pd.Timestamp(r["datum"]) < fran]
+            if not nav:
+                continue
+            d0 = nav[-1]["datum"]
+            fore = [dict(datum=t["datum"], ticker=t["ticker"], handling=t["handling"], orsak=t.get("orsak"), avk=t.get("avk"))
+                    for t in st["transaktioner"] if pd.Timestamp(t["datum"]) >= fran]
+            tr = [t for t in st["transaktioner"] if pd.Timestamp(t["datum"]) < fran]
+            nu = {(p["ticker"], p["in_datum"]): p for p in st["positioner"]}
+            pos = []
+            for t in tr:
+                if t.get("del") == "aktie" and t["handling"] == "köp":
+                    gammal = nu.get((t["ticker"], t["datum"]))
+                    info = t.get("pos") or gammal
+                    if info is None:
+                        h = self.hist[t["ticker"]][self.hist[t["ticker"]].index <= pd.Timestamp(t["datum"])]
+                        a = SG.analys(h, True)
+                        info = dict(signal_datum=t["datum"], stop=risk.stopniva(t["kurs"], a["atr"], n), kval=None,
+                                    havstang=1.0, vikt=t["belopp"] / nav[0]["nav"], atr=a["atr"])
+                    pos.append(dict(ticker=t["ticker"], del_="aktie", signal_datum=info.get("signal_datum", t["datum"]),
+                                    in_datum=t["datum"], in_kurs=t["kurs"], andelar=t["andelar"], stop=info.get("stop"),
+                                    kval=info.get("kval"), havstang=info.get("havstang", 1.0), vikt=info.get("vikt"),
+                                    atr=info.get("atr")))
+                    pos[-1]["del"] = pos[-1].pop("del_")
+                elif t.get("del") == "aktie" and t["handling"] == "sälj":
+                    pos = [p for p in pos if not (p["ticker"] == t["ticker"] and p["in_datum"] == t.get("in_datum"))]
+                elif t.get("del") == "karna":
+                    har = sum(p["andelar"] for p in pos if p["del"] == "karna")
+                    ny = har + (t["andelar"] if t["handling"] == "köp" else -t["andelar"])
+                    pos = [p for p in pos if p["del"] != "karna"]
+                    if ny > 1e-9:
+                        pos.append(dict(ticker=P.KARNA, signal_datum=t["datum"], in_datum=t["datum"], in_kurs=t["kurs"],
+                                        andelar=ny, stop=None, kval=None, havstang=1.0, vikt=None, atr=None, **{"del": "karna"}))
+            st["positioner"], st["transaktioner"], st["nav"] = pos, tr, nav
+            st["kassa"], st["senast_bokford"], st["beslut"] = nav[-1]["kassa"], d0, None
+            st.setdefault("rattelser", []).append(dict(datum=str(dt.date.today()), fran=str(fran.date()), orsak=orsak,
+                                                       borttaget=fore))
+            logg(f"nivå {n}: bokföringen återställd till {d0} ({len(fore)} transaktioner görs om)")
+        self.st["rattelser"].append(dict(datum=str(dt.date.today()), fran=str(fran.date()), orsak=orsak))
+        gjort = self.bokfor_till(pd.Timestamp(self.senast_avslutad(dt.datetime.now(NY))))
+        for st in self.st["nivaer"].values():
+            r = (st.get("rattelser") or [None])[-1]
+            if r and "andrat" not in r:
+                nya = sorted((t["datum"], t["ticker"], t["handling"]) for t in st["transaktioner"] if t["datum"] >= r["fran"])
+                r["andrat"] = nya != sorted((t["datum"], t["ticker"], t["handling"]) for t in r["borttaget"])
+        return gjort
+
     # --- bokföring
     def bokfor_till(self, sista):
         """Bokför alla avslutade handelsdagar t.o.m. 'sista' som inte är bokförda (tar igen missade dagar)."""
@@ -260,6 +413,11 @@ class Motor:
             sb = pd.Timestamp(st["senast_bokford"]) if st.get("senast_bokford") else spy.index[-2]
             dagar = [d for d in spy.index if sb < d <= pd.Timestamp(sista)]
             for d in dagar:
+                ok, vad = self.data_klar(st, d)
+                if not ok:
+                    logg(f"nivå {n}: bokför inte {d.date()} ännu, dagsdata saknas ({vad})")
+                    break
+                self.regelbyte(st, d.date())
                 m = self.marknad(d)
                 S = self.analysera(d, oro=m["oro"])
                 g = P.bokfor(st, n, d, S, {k: v[v.index <= d] for k, v in self.hist.items()}, m["karna_vikt"], m["vol20"],
@@ -344,7 +502,8 @@ class Motor:
             antal=dict(kop=int((S.lage == "kop").sum()), nara=int((S.lage == "nara").sum()),
                        bevaka=int((S.lage == "bevaka").sum()), avvakta=int((S.lage == "avvakta").sum()),
                        signal=int(S.signal.sum()), totalt=len(S)),
-            nivaer=niv, risk=risk.offentlig(), statistik=STAT, serier=serier,
+            nivaer=niv, risk=risk.offentlig(), statistik=STAT, serier=serier, regler=REGLER,
+            rattelser=[{k: v for k, v in r.items() if k != "borttaget"} for r in self.st.get("rattelser", [])],
             prenumeranter=[p["id"] for p in self.st.get("prenumeranter", [])],
             kalla="Kurser: Yahoo Finance (siffror, ca 0–2 min fördröjning). Signaler och råd: M.N.C:s egna regler och backtester."))
 
@@ -393,14 +552,17 @@ class Motor:
         spy = self.hist["SPY"].Close.iloc[-1]
         karna_nu = sum(p["andelar"] for p in kp) * spy / P.nav(st, self.hist) if kp else 0.0
         aff = [dict(t=t["ticker"], namn=namn.get(t["ticker"], t["ticker"]), in_datum=t.get("in_datum"), ut_datum=t["datum"],
-                    avk=t.get("avk"), orsak=t.get("orsak"), dagar=t.get("dagar"))
-               for t in P.stangda_affarer(st)][-40:]
+                    avk=t.get("avk"), orsak=t.get("orsak"), dagar=t.get("dagar"), v=t.get("v"))
+               for t in P.stangda_affarer(st)][-60:]
         spy_ser = self.hist["SPY"].Close
         navser = [[x["datum"], x["nav"]] for x in st["nav"]]
         spy0 = float(spy_ser[spy_ser.index <= pd.Timestamp(st["start"])].iloc[-1]) if len(navser) else None
         jmf = [[x["datum"], float(spy_ser[spy_ser.index <= pd.Timestamp(x["datum"])].iloc[-1]) / spy0 * st["startkapital"]]
                for x in st["nav"]] if spy0 else []
         return dict(niva=n, kop=kop, salj=salj, last=b.get("last", False), positioner=pos,
+                    regelhistorik=st.get("regelhistorik", []), start=st.get("start"),
+                    rattelser=[{k: v for k, v in r.items()} for r in st.get("rattelser", [])],
+                    karna_hist=[[x["datum"], x.get("karna", 0), x.get("mr", 0)] for x in st["nav"]],
                     karna=dict(mal=mal, nu=karna_nu), nav=navser, spy=jmf, sammanfattning=P.sammanfatta(st),
                     nav_nu=P.nav(st, self.hist), affarer=aff, lediga=nv["platser"] - len(pos))
 
@@ -438,7 +600,9 @@ def fas_text(f, t, m):
 # ----------------------------------------------------------------------------- körning
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("lage", choices=["skanna", "loop", "efter", "init", "registrera"])
+    ap.add_argument("lage", choices=["skanna", "loop", "efter", "init", "registrera", "ratta"])
+    ap.add_argument("--fran", default=None, help="ratta: första dagen som bokförs om")
+    ap.add_argument("--orsak", default="", help="ratta: varför (visas i appen)")
     ap.add_argument("--minuter", type=float, default=80)
     ap.add_argument("--intervall", type=float, default=120)
     ap.add_argument("--papper", default=None)
@@ -465,6 +629,12 @@ def main():
         M.init_fran_papper(a.papper)
         data = M.skanna()
         M.publicera(data)
+        return
+    if a.lage == "ratta":
+        M.ratta(a.fran, a.orsak)
+        data = M.skanna()
+        M.publicera(data)
+        logg("rättelse klar")
         return
     if a.lage in ("skanna", "efter"):
         now = dt.datetime.fromisoformat(a.tid).replace(tzinfo=NY) if a.tid else None
