@@ -35,7 +35,7 @@ const NIVAFARG = ['#1F9E89', '#6E8B2F', '#2A7FD4', '#B57A22', '#C2553A'];
 
 const S = {
   data: null, niva: LS.get('niva', 3), kapital: LS.get('kapital', 100000), flik: 'idag', filter: LS.get('filter', 'alla'),
-  sok: '', visa: 40, key: null, etag: null, senast: 0, laddar: false, live: {}, vniva: null, pvy: LS.get('pvy', 'port'),
+  sok: '', visa: 40, key: null, etag: null, senast: 0, laddar: false, live: {}, vniva: null, uv: {},
 };
 if (LS.get('stor', false)) document.documentElement.classList.add('stor');
 
@@ -432,13 +432,22 @@ function renderPortfoljer() {
   h += `<div class="sek">${sekHuvud(4, 'Nivån historiskt', 'backtest per år')}${arsStaplar(v)}</div>`;
   return h;
 }
-/* Portföljer har två lägen: modellportföljerna och Ferrarimålet. */
+/* ---------------------------------------------------------------- mönster: flik → huvudvy + undervyer
+   Varje flik i menyn öppnar alltid sin huvudvy. En flik kan ha undervyer som väljs med samma växel högst upp,
+   och varje vy börjar med rubrik I. Undervyer har egna adresser (#ferrari, #testat) så att länkar landar rätt. */
+const UNDERVY = {
+  portfolj: [['port', 'Modellportföljer'], ['ferrari', 'Ferrarimålet']],
+  mer: [['inst', 'Inställningar'], ['testat', 'Testade strategier']],
+};
+const uv = flik => { const L = UNDERVY[flik]; if (!L) return null; return L.some(x => x[0] === S.uv[flik]) ? S.uv[flik] : L[0][0]; };
+const vaxel = flik => `<div class="vaxel" role="tablist" aria-label="Visa">${UNDERVY[flik].map(([id, txt]) =>
+  `<button role="tab" data-uv="${flik}:${id}" aria-selected="${uv(flik) === id}">${esc(txt)}</button>`).join('')}</div>`;
+const hashFor = flik => { const L = UNDERVY[flik], v = uv(flik); return L && v !== L[0][0] ? v : flik; };
+const franHash = h => { for (const [f, L] of Object.entries(UNDERVY)) if (L.slice(1).some(x => x[0] === h)) { S.uv[f] = h; return f; } return h; };
+const renderFlik = flik => ({ portfolj: renderPortfolj, mer: renderMer }[flik] || (() => {}))();
+
 function renderPortfolj() {
-  const f = S.pvy === 'ferrari';
-  $('#v-portfolj').innerHTML = `<div class="vaxel" role="tablist" aria-label="Visa">
-      <button role="tab" data-pvy="port" aria-selected="${!f}">Modellportföljer</button>
-      <button role="tab" data-pvy="ferrari" aria-selected="${f}">Ferrarimålet</button></div>
-    ${f ? renderFerrari() : renderPortfoljer()}`;
+  $('#v-portfolj').innerHTML = vaxel('portfolj') + (uv('portfolj') === 'ferrari' ? renderFerrari() : renderPortfoljer());
 }
 
 /* Avkastning sedan start för alla nivåer (procent), vald nivå framhävd, S&P 500 streckad. */
@@ -539,7 +548,7 @@ function arsStaplar(niva = S.niva) {
 
 /* Kort beskrivning av en nivå, byggd ur parametrarna. */
 const kortNiva = n => `${pct(n.platsvikt, 0, false)} per affär${(n.max_faktor || 1) > 1.001 ? `, bra upp till ${pct(n.platsvikt * n.max_faktor, 1, false).replace(',0 %', ' %')}` : ''}${n.min_poang ? ` · minst ${n.min_poang} poäng` : ''}${(n.brutto_tak || 1) > 1 ? ` · lån upp till ${pct(n.brutto_tak, 0, false)}` : ''}`;
-function renderMer() {
+function renderInst() {
   const d = S.data, nv = d.risk?.nivaer || [], niv = nivaInfo(S.niva);
   const ref = nivaInfo(d.risk?.rekommenderad || 3), fe = niv.fore_efter || {}, rfe = ref.fore_efter || {};
   // Ärlig jämförelse: har mer risk gett mer avkastning efter 2015 än den rekommenderade nivån?
@@ -576,7 +585,7 @@ function renderMer() {
   h += `<div class="sek">${sekHuvud(1, 'Notiser')}<div id="notis-ruta">${notisRuta()}</div></div>`;
   const tp = d.risk?.take_profit || {}, kv = d.risk?.sakerhet?.kvintiler || [];
   const q1 = kv.find(x => x.kvintil === 1), q5 = kv.find(x => x.kvintil === 5);
-  h += `<div class="sek">${sekHuvud(2, 'Så fungerar strategin')}<div class="kort prosa" style="padding:16px">
+  h += `<div class="sek" id="strategin">${sekHuvud(2, 'Så fungerar strategin')}<div class="kort prosa" style="padding:16px">
     <p><b>Motvikt</b> köper S&amp;P 500-bolag som har fallit kraftigt på kort tid, men bara när marknaden är orolig (VIX över 20). Sådana fall brukar studsa tillbaka inom några dagar.</p>
     <p><b>Köp</b> sker på stängningskursen samma dag som signalen. <b>Sälj</b> sker första dag aktien stänger över föregående dags högsta (take profit). Ett fast kursmål testades men gav inte bättre resultat. En typisk affär säljs med ${pct(tp.median_vinst_pct, 1)} efter ${nf(tp.median_dagar, 0)} dagar.</p>
     <p><b>Stop loss:</b> faller aktien och stänger mer än fyra normala dagsrörelser under köpkursen säljs den. Det händer sällan och skyddar mot enstaka ras. Efter 10 handelsdagar säljs aktien oavsett.</p>
@@ -590,11 +599,38 @@ function renderMer() {
     <div class="falt"><label for="finnhub">Realtidskurser (valfritt): Finnhub-nyckel</label>
       <input id="finnhub" type="password" autocomplete="off" value="${esc(LS.get('finnhub', ''))}" placeholder="Lämna tomt för kurser varannan minut"></div>
     ${PREVIEW ? '' : '<button class="knapp sek2 full" id="las-om">Lås appen (byt familjekod)</button>'}</div>`;
-  h += `<div class="sek arkiv-sek">${sekHuvud(4, 'Testade strategier', 'arkiv')}
-    <p class="liten">Strategier vi har prövat men inte använder. De ger inga köpsignaler. Här kan du se hur de testades och varför de inte togs med.</p>
-    <div id="testat">${testatHtml()}</div></div>`;
-  $('#v-mer').innerHTML = h;
-  hamtaTestat();
+  return h;
+}
+/* Inställningar har två lägen: inställningarna och Testade strategier. */
+function renderMer() {
+  const t = uv('mer') === 'testat';
+  $('#v-mer').innerHTML = vaxel('mer') + (t ? renderTestat() : renderInst());
+  if (t) hamtaTestat();
+}
+function renderTestat() {
+  const d = S.data, rek = d.risk?.rekommenderad || 3, ref = nivaInfo(rek), fe = ref.fore_efter || {}, spy = d.risk?.spy || {};
+  const ver = d.regler?.versioner || [], forst = ver[0], sist = ver.at(-1), oos = ref.stats?.OOS || {};
+  const dag = x => esc(datumText(x, { day: 'numeric', month: 'short', year: 'numeric' }));
+  return `${sekHuvud(0, 'Testade strategier', 'arkiv')}
+    <p>Här samlar vi strategierna vi har prövat. Varje idé ställs in på äldre år och testas sedan en gång på år den aldrig har sett. Bara det som håller kommer in i appen. Det som inte håller sparas här, så att man kan se varför.</p>
+    <div class="sek">${sekHuvud(1, 'Används i appen')}
+    <ul class="lista arkiv"><li><div class="arkiv-rad anvands"><span class="arkiv-text"><span class="stampel ok">Höll</span>
+      <span class="n1">Motvikt${sist ? ' ' + esc(sist.version || '') : ''}</span>
+      <span class="n2">Återgång i S&amp;P 500 · i appen sedan ${forst ? dag(forst.fran) : '17 dec 2026'}${ver.length > 1 ? ` · regler ${esc(sist.version)} från ${dag(sist.fran)}` : ''}</span>
+      <span class="arkiv-tal">
+        <span><small>2000–2014</small><b class="num">${pct(fe.cagr_fore_2015, 1)}</b><small>per år, nivå ${rek} · index ${pct(spy.IS?.cagr, 1)}</small></span>
+        <span><small>2015–2026 (låst test)</small><b class="num">${pct(fe.cagr_efter_2015, 1)}</b><small>per år, nivå ${rek} · index ${pct(spy.OOS?.cagr, 1)}</small></span></span>
+      <span class="n3">Reglerna låstes innan testet. Grundregeln klarade alla fyra förregistrerade krav på aktier den aldrig hade sett. Efter 2015 vann nivå ${rek} ${pct(oos.traff, 0, false)} av affärerna, och slog index även när köpet görs en dag senare (${pct(fe.cagr_efter_2015_1_dag_sen, 1)} per år). Backtest efter kostnader, ingen garanti.</span>
+      <button class="las-mer lank-knapp" data-uv="mer:inst" data-till="strategin">Så fungerar strategin ›</button></span></div></li></ul></div>
+    <div class="sek arkiv-sek">${sekHuvud(2, 'Höll inte', 'ger inga köpsignaler')}
+      <div id="testat-lista">${testatHtml()}</div></div>
+    <div class="sek">${sekHuvud(3, 'Så testar vi')}
+      <ol class="kort prosa f-steg">
+        <li><b>Skriv ner reglerna först.</b> Köp, sälj och vad som räknas som godkänt bestäms innan vi tittar på resultatet.</li>
+        <li><b>Ställ in på äldre år.</b> Regeln får justeras på 2000–2014.</li>
+        <li><b>Testa en gång på nya år.</b> 2015–2026 används bara en gång, som ett låst prov.</li>
+        <li><b>Jämför med index och slumpen.</b> Efter courtage ska regeln slå indexfonden och slumpvis valda affärer, även om man handlar en dag senare.</li>
+      </ol></div>`;
 }
 
 /* ---------------------------------------------------------------- testade strategier (arkiv, docs/testat/) */
@@ -605,13 +641,13 @@ async function hamtaTestat() {
     if (window.MNC_TESTAT) S.testat = window.MNC_TESTAT;
     else { const r = await fetch('testat/testat.json', { cache: 'no-cache' }); if (r.ok) S.testat = await r.json(); }
   } catch { S.testat = undefined; }
-  const el = $('#testat'); if (el) el.innerHTML = testatHtml();
+  const el = $('#testat-lista'); if (el) el.innerHTML = testatHtml();
 }
 function testatHtml() {
   const L = S.testat?.rapporter;
   if (!L) return S.testat === null ? '<p class="liten">Hämtar arkivet…</p>' : '';
   const dag = (x, o) => esc(datumText(x, o));
-  return `<ul class="lista arkiv">${L.map(r => `<li><a class="arkiv-rad" href="${PREVIEW ? '#mer' : esc(r.url)}" ${PREVIEW ? 'data-forhand="1"' : ''}>
+  return `<ul class="lista arkiv">${L.map(r => `<li><a class="arkiv-rad" href="${PREVIEW ? '#testat' : esc(r.url)}" ${PREVIEW ? 'data-forhand="1"' : ''}>
       <span class="arkiv-text"><span class="stampel">${esc(r.utfall)}</span>
         <span class="n1">${esc(r.namn)}</span>
         <span class="n2">${esc(r.typ)} · testad ${dag(r.testad, { day: 'numeric', month: 'short', year: 'numeric' })} · kurser t.o.m. ${dag(r.kurser_till, { day: 'numeric', month: 'short' })}</span>
@@ -709,7 +745,7 @@ async function hamtaFerrari() {
     else { const r = await fetch('mal/ferrari.json', { cache: 'no-cache' }); if (r.ok) FERR.info = await r.json(); }
   } catch {}
   if (!FERR.info) FERR.info = false;
-  if (S.pvy === 'ferrari') renderPortfolj();
+  if (uv('portfolj') === 'ferrari') renderPortfolj();
 }
 
 function ferrBas() {
@@ -1060,19 +1096,23 @@ function byt(flik) {
   S.flik = flik;
   document.querySelectorAll('.vy').forEach(v => v.classList.toggle('aktiv', v.id === 'v-' + flik));
   document.querySelectorAll('.meny button').forEach(b => b.toggleAttribute('aria-current', b.dataset.flik === flik));
-  const hash = flik === 'portfolj' && S.pvy === 'ferrari' ? 'ferrari' : flik;
+  const hash = hashFor(flik);
   if (location.hash.slice(1) !== hash) history.replaceState(null, '', '#' + hash);
   window.scrollTo({ top: 0 });
 }
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-flik],[data-ga],[data-filter],[data-aktie],[data-niva],[data-vniva],[data-pvy],[data-fstrat],[data-fval],#visa-fler,#ark-bak,.stang,#notis-pa,#notis-av,#stor-text,#las-om');
+  const el = e.target.closest('[data-flik],[data-ga],[data-filter],[data-aktie],[data-niva],[data-vniva],[data-uv],[data-fstrat],[data-fval],#visa-fler,#ark-bak,.stang,#notis-pa,#notis-av,#stor-text,#las-om');
   if (!el) return;
-  if (el.dataset.flik) return byt(el.dataset.flik);
+  if (el.dataset.flik) { const f = el.dataset.flik; if (S.uv[f] && S.uv[f] !== UNDERVY[f]?.[0][0]) { delete S.uv[f]; if (S.data) renderFlik(f); } return byt(f); }
   if (el.dataset.filter) { e.preventDefault(); S.filter = S.filter === el.dataset.filter ? 'alla' : el.dataset.filter; S.visa = 40; LS.set('filter', S.filter); if (el.dataset.ga) byt(el.dataset.ga); renderAktier(); return; }
   if (el.dataset.ga) return byt(el.dataset.ga);
   if (el.dataset.aktie) return oppnaAktie(el.dataset.aktie);
   if (el.dataset.vniva) { S.vniva = +el.dataset.vniva; renderPortfolj(); return; }
-  if (el.dataset.pvy) { S.pvy = el.dataset.pvy; LS.set('pvy', S.pvy); renderPortfolj(); history.replaceState(null, '', S.pvy === 'ferrari' ? '#ferrari' : '#portfolj'); return; }
+  if (el.dataset.uv) {
+    const [f, v] = el.dataset.uv.split(':'); S.uv[f] = v; renderFlik(f);
+    if (S.flik !== f) byt(f); else history.replaceState(null, '', '#' + hashFor(f));
+    const mal = el.dataset.till && $('#' + el.dataset.till); if (mal) mal.scrollIntoView({ block: 'start' }); else window.scrollTo({ top: 0 }); return;
+  }
   if (el.dataset.fstrat) { FV.strat = el.dataset.fstrat; fSpara(); renderPortfolj(); return; }
   if (el.dataset.fval) { const [f, v] = el.dataset.fval.split(':'); FV[f] = f === 'scen' ? v : +v || (f === 'pris' ? null : 0); fSpara(); renderPortfolj(); return; }
   if (el.dataset.niva) { S.niva = +el.dataset.niva; S.vniva = S.niva; LS.set('niva', S.niva); rita(); if (LS.get('reg', null)) slaPaNotiser(); return; }
@@ -1102,15 +1142,19 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') stangArk(); 
 ['pointermove', 'touchmove'].forEach(t => document.addEventListener(t, e => { kurvHover(e); jmfHover(e); fanHover(e); }, { passive: true }));
 ['pointerleave', 'touchend', 'pointerout'].forEach(t => document.addEventListener(t, e => { if (e.type !== 'pointerout' || !e.relatedTarget?.closest?.('[data-kurva],[data-jmf],[data-fan]')) { kurvSlut(e); jmfSlut(e); fanSlut(e); } }, { passive: true }));
 addEventListener('mnc-data', () => visa(window.MNC_DATA));
-const ferrHash = f => { if (f !== 'ferrari') return f; S.pvy = 'ferrari'; LS.set('pvy', 'ferrari'); return 'portfolj'; };
-addEventListener('hashchange', () => { const f = ferrHash(location.hash.slice(1)); if (['idag', 'aktier', 'portfolj', 'mer'].includes(f)) { byt(f); if (f === 'portfolj' && S.data) renderPortfolj(); } });
+addEventListener('hashchange', () => {
+  const h = location.hash.slice(1), f = franHash(h);
+  if (!['idag', 'aktier', 'portfolj', 'mer'].includes(f)) return;
+  if (h === f && UNDERVY[f]) delete S.uv[f];
+  byt(f); if (S.data) renderFlik(f);
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) hamta(true); });
 setInterval(() => { if (!document.hidden) { const el = $('#nedrakning'); if (el && S.data) el.textContent = '⏱ ' + nedrakning(S.data); liveStatus(); } }, 15000);
 setInterval(() => { if (!document.hidden && !PREVIEW) hamta(true); }, 60000);
 
 /* ---------------------------------------------------------------- start */
 async function start() {
-  const f = ferrHash(location.hash.slice(1));
+  const f = franHash(location.hash.slice(1));
   if (PREVIEW) { $('#app').classList.remove('dold'); if (['idag', 'aktier', 'portfolj', 'mer'].includes(f)) byt(f); visa(window.MNC_DATA); return; }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   S.key = await sparadNyckel().catch(() => null);

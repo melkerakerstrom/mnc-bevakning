@@ -61,6 +61,12 @@ nivåer: sälj på stängningen om aktien stänger på eller under köpkurs − 
 Motvikt 1.0 (`motor/regler_app.py`: slumpad turordning, rörlighetskrav på nivå 1, 2, 4, 5, ingen storleksfaktor)
 gällde 17–27 dec 2026 och finns kvar för bokföringen av de dagarna.
 
+**Mönster i appen:** menyn har fyra flikar (Idag, Köpläge, Portföljer, Inställningar) och plats för en femte.
+Varje flik öppnar alltid sin huvudvy. En flik kan ha undervyer som väljs med samma växel högst upp
+(`UNDERVY` i `docs/app.js`): Portföljer → Modellportföljer / Ferrarimålet, Inställningar → Inställningar / Testade
+strategier. Varje vy börjar med rubrik I och har numrerade avsnitt (I, II, III …) med kort under. Undervyer har egna
+adresser (`#ferrari`, `#testat`) så att länkar landar rätt. Nya delar följer samma mönster.
+
 **Ferrarimålet:** under Portföljer finns en växel till Ferrarimålet, som räknar hur länge det tar tills kapitalet räcker
 till en begagnad Ferrari 812 Superfast. Strategiernas backtestade månader (aug 2001–dec 2026) räknas om till kronor med
 dollarkursen, och 2 000 framtider dras i block om i snitt ett år (samma dragning för alla strategier). Svaret visas som ett
@@ -69,8 +75,8 @@ prisändring per år, ISK-skatt och hur stor del av strategins försprång mot i
 halva är förvalt). Bilpriset och dollarkursen ligger i `docs/mal/ferrari.json`, byggd av `python verktyg/bygg_ferrari.py`
 från annonserna i `config/ferrari.json` (avlästa för hand med länk och datum) och växelkurser från Yahoo.
 
-**Testade strategier:** längst ned under Inställningar finns ett nedtonat arkiv med strategier som testats men inte
-används (i dag tvillingaktier i Stockholm, som inte höll). Sidorna byggs i sina egna trådar och läggs in med
+**Testade strategier:** under Inställningar finns en växel till ett nedtonat arkiv med strategier som testats men inte
+används (i dag tvillingaktier i Stockholm, som inte höll), med Motvikt överst som strategin som används. Sidorna byggs i sina egna trådar och läggs in med
 `MNC_FAMILJEKOD=… python verktyg/bygg_testat.py`, som kopierar sidan till `docs/testat/<id>/`, märker den överst och
 krypterar dess datafiler med familjekoden (repot är publikt). `docs/testat/testat.json` listar dem med nyckeltal.
 

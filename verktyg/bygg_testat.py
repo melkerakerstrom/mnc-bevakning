@@ -57,6 +57,8 @@ def marka(html, r):
     bar = f'<div id="mnc-arkiv" role="note" style="{stil}">{rad}</div>\n'
     html, n = re.subn(r"(<body[^>]*>)", lambda m: m.group(1) + "\n" + bar, html, count=1)
     assert n == 1, "hittade ingen <body>"
+    # sidans länk tillbaka ska landa på Testade strategier i appen
+    html = html.replace("index.html#mer", "index.html#testat")
     return html
 
 

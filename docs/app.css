@@ -354,3 +354,9 @@ details.mer[open]>summary::after{content:" ‹"}
 .f-ann li>span:last-child{text-align:right;font-weight:600;white-space:nowrap}
 .halo{paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
 .f-om p{font-size:15px;line-height:1.55}
+.stampel.ok{color:var(--kop);border-color:currentColor}
+.lank-knapp,.arkiv .lank-knapp{all:unset;box-sizing:border-box;display:block;margin-top:12px;font-weight:600;color:var(--accent-text);cursor:pointer}
+.arkiv .lank-knapp:focus-visible,.lank-knapp:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.f-steg{margin:0;padding:14px 16px 14px 36px;display:grid;gap:10px}
+.f-steg li{padding-left:4px}
+.f-steg li::marker{font-family:var(--serif);color:var(--brass-text);font-weight:600}
