@@ -34,13 +34,14 @@ html = re.sub(r'<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\n', "", html)
 data = json.dumps(nu, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 simj = json.dumps(sim, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/") if sim else "null"
 vaxel = """<div id="forhand" style="background:#0F1B2D;color:#fff;padding:10px 16px;font:14px/1.4 Inter,sans-serif;text-align:center">
-Förhandsvisning med riktiga kurser. <button id="vx" style="margin-left:8px;border:0;border-radius:999px;padding:6px 12px;font-weight:700;background:#3BA9F5;color:#06233D">Visa beslutsläget 21:35</button></div>"""
+Förhandsvisning med riktiga kurser.{SIMTXT} <button id="vx" style="margin-left:8px;border:0;border-radius:999px;padding:6px 12px;font-weight:700;background:#3BA9F5;color:#06233D">Visa beslutsläget 21:35</button></div>"""
 boot = f"""<script>window.MNC_CONFIG={{}};window.MNC_NU={data};window.MNC_SIM={simj};window.MNC_DATA=window.MNC_NU;</script>"""
 html = html.replace('<script src="config.js"></script>', boot)
 html = html.replace('<script src="app.js"></script>', f"<script>{js}</script>" + ("""<script>{const b=document.getElementById('vx');let s=false;
 b.addEventListener('click',()=>{s=!s;window.MNC_DATA=s?window.MNC_SIM:window.MNC_NU;b.textContent=s?'Visa läget just nu':'Visa beslutsläget 21:35';
 window.dispatchEvent(new Event('mnc-data'));});}</script>""" if sim else ""))
-if sim: html = html.replace('<div id="app" class="dold">', vaxel + '\n<div id="app" class="dold">')
+simtxt = f" Beslutsläget är {tid[:10]} spelat med regler {sim['regler']['version']}." if sim else ""
+if sim: html = html.replace('<div id="app" class="dold">', vaxel.replace("{SIMTXT}", simtxt) + '\n<div id="app" class="dold">')
 os.makedirs(os.path.join(ROT, "lokal", "forhand"), exist_ok=True)
 open(os.path.join(ROT, "lokal", "forhand", "index.html"), "w", encoding="utf-8").write(html)
 print("klar", len(html), "tecken; fas nu:", nu["fas"], "sim:", sim and sim["fas"], sim and {k: [x["t"] for x in v["kop"]] for k, v in sim["nivaer"].items()})
