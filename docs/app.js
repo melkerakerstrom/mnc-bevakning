@@ -568,16 +568,64 @@ function rekAvsnitt(L, i) {
   </div></div>`;
   return h;
 }
+/* Granskaren 1.6: börsens skick är en bakgrund. En diskret rad högst upp, ingen spärr, ingen varning och ingen notis när det byter. */
+const BORSFARG = { stark: 'kop', pa_vag_upp: 'nara', svag: 'bevaka' };      // lugna färger: en bakgrund, ingen varning
+const BORSG = { W: 340, H: 150, PL: 30, PR: 8, PT: 8, PB: 20 };
+const borsNamn = o => o === 'Europa' ? 'Övriga Europa' : o || '';
+function borsGraf(x, i) {
+  const K = x.kurva || [], M = x.snitt200 || [], D = x.dagar || [], { W, H, PL, PR, PT, PB } = BORSG; if (K.length < 2) return '';
+  const v = [...K, ...M].filter(ok); let mn = Math.min(...v), mx = Math.max(...v); const pad = (mx - mn) * 0.08 || 1; mn -= pad; mx += pad;
+  const X = j => PL + j / (K.length - 1) * (W - PL - PR), Y = y => PT + (mx - y) / (mx - mn) * (H - PT - PB);
+  const steg = [2, 5, 10, 20, 25, 50].find(t => (mx - mn) / t <= 4) || 100;
+  let ax = '';
+  for (let t = Math.ceil(mn / steg) * steg; t <= mx; t += steg) ax += `<line x1="${PL}" x2="${W - PR}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="var(--rule)"/><text x="${PL - 4}" y="${(Y(t) + 4).toFixed(1)}" class="axel" text-anchor="end">${t}</text>`;
+  const lin = (S_, attr) => `<polyline points="${S_.map((y, j) => ok(y) ? `${X(j).toFixed(1)},${Y(y).toFixed(1)}` : '').filter(Boolean).join(' ')}" fill="none" ${attr} stroke-linejoin="round" stroke-linecap="round"/>`;
+  const xet = D.length > 1 ? [0, D.length - 1].map((j, k) => `<text x="${X(j)}" y="${H - 5}" class="axel" text-anchor="${k ? 'end' : 'start'}">${esc(kortDatum(D[j]))}</text>`).join('') : '';
+  return `<figure class="kurva bors-graf" data-bors="${i}"><div style="position:relative"><svg class="graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(borsNamn(x.omrade))}: våra aktier mot sitt snitt för 200 dagar det senaste året">${ax}${xet}
+    ${lin(M, 'stroke="var(--behall)" stroke-width="2" stroke-dasharray="5 4"')}${lin(K, 'stroke="var(--ink)" stroke-width="2"')}
+    <line class="kors" x1="0" x2="0" y1="${PT}" y2="${H - PB}" stroke="var(--muted)" stroke-width="1" style="display:none"/></svg><div class="tips num" style="display:none"></div></div>
+    <div class="expo-leg"><span><i style="background:var(--ink)"></i>Våra aktier, lika vikt</span><span><i style="background:var(--behall)"></i>Snittet för 200 dagar</span></div></figure>`;
+}
+function borsHover(e) {
+  const fig = e.target.closest?.('[data-bors]'), x = fig && (S.rek?.laget || [])[+fig.dataset.bors]; if (!x) return;
+  const K = x.kurva || [], M = x.snitt200 || [], D = x.dagar || [], { W, PL, PR } = BORSG; if (K.length < 2) return;
+  const svg = fig.querySelector('svg'), r = svg.getBoundingClientRect(), pt = e.touches ? e.touches[0] : e;
+  const j = Math.max(0, Math.min(K.length - 1, Math.round(((pt.clientX - r.left) / r.width * W - PL) / (W - PL - PR) * (K.length - 1))));
+  const xs = PL + j / (K.length - 1) * (W - PL - PR), kors = svg.querySelector('.kors'), tips = fig.querySelector('.tips');
+  kors.setAttribute('x1', xs); kors.setAttribute('x2', xs); kors.style.display = '';
+  const over = ok(K[j]) && ok(M[j]) && M[j] ? K[j] / M[j] - 1 : null;
+  tips.innerHTML = `<b>${esc(datumText(D[j], { day: 'numeric', month: 'short', year: 'numeric' }))}</b><div>Aktierna ${nf(K[j], 1)}</div><div>Snittet ${nf(M[j], 1)}</div>${ok(over) ? `<div class="${klass(over)}">${pct(over, 1)} mot snittet</div>` : ''}`;
+  tips.style.display = ''; tips.style.left = Math.min(Math.max(0, xs / W * r.width - 75), r.width - 150) + 'px';
+}
+function borsSlut(e) { const fig = e.target.closest?.('[data-bors]'); if (!fig) return; fig.querySelector('.kors').style.display = 'none'; fig.querySelector('.tips').style.display = 'none'; }
+function borsRad(R) {
+  const Lg = (R.laget || []).filter(x => x.lage); if (!Lg.length) return '';
+  const B = R.borslage || {}, P = B.bevis?.prov || [];
+  const prick = x => `<i class="bors-prick" style="background:var(--${BORSFARG[x.lage] || 'behall'})" aria-hidden="true"></i>`;
+  const sum = `<span class="bors-sum"><span>Börsen just nu</span><small>${Lg.map(x => `<span>${prick(x)}${esc(borsNamn(x.omrade))} ${esc((x.rubrik || '').toLowerCase())}</span>`).join('')}</small></span>`;
+  const omr = Lg.map(x => `<div class="bors-omr"><div class="bors-rub"><b>${esc(borsNamn(x.omrade))}</b><span class="chip c-${BORSFARG[x.lage] || 'behall'}">${esc(x.rubrik || '')}</span></div>
+    <p>${esc(x.text || '')}</p>${borsGraf(x, R.laget.indexOf(x))}
+    <p class="liten">${[ok(x.over200) && `${pct(x.over200, 0, false)} av aktierna ligger över sitt eget snitt för 200 dagar`, ok(x.man1) && `${pct(x.man1, 0)} på en månad`, ok(x.ar1) && `${pct(x.ar1, 0)} på ett år`].filter(Boolean).join(' · ')}.</p></div>`).join('');
+  const eu = P.find(p => /Europa/.test(p.marknad || '') && p.lista === 'kort'), kost = eu && ok(eu.full?.per_ar) && ok(eu.halv?.per_ar) ? eu.full.per_ar - eu.halv.per_ar : null;
+  const cell = v => v ? `${pctTal(v.per_ar)}<small>fall ${nf(Math.abs(v.fall), 0)}&nbsp;%</small>` : '–';
+  const tab = P.length ? `<h4 class="bors-h">Proven, om året</h4><table class="f-tab num bors-tab"><thead><tr><th>Börs och lista</th><th>Full insats</th><th>Halv i svag börs</th></tr></thead>
+    <tbody>${P.map(p => `<tr><td>${esc(p.marknad || '')}<small>${esc(rekLista(p.lista)?.namn || p.lista || '')}</small></td><td>${cell(p.full)}</td><td>${cell(p.halv)}</td></tr>`).join('')}</tbody></table>
+    <p class="liten">Avkastning om året och största fall från topp till botten i provet.</p>` : '';
+  return `<div class="grupp bors">${las(sum, `${B.ingress ? `<p class="liten">${esc(B.ingress)}</p>` : ''}${omr}
+    ${(B.punkter || []).map(([r, t]) => `<h4 class="bors-h">${esc(r)}</h4><p>${esc(t)}</p>`).join('')}
+    ${ok(kost) && kost > 0 ? `<p class="liten">Halv insats är ett råd, inget krav. På europeiska raketer kostade det ${nf(kost, 1)} procentenheter om året.</p>` : ''}${tab}`, { cls: 'bors-las' })}</div>`;
+}
 function renderRek() {
   const R = S.rek, A = R.allmant || {}, L = R.listor || [];
   const nyck = R.nycklar || [], typer = [['lyfter', 'Brukar lyfta'], ['sanker', 'Brukar sänka'], ['overraskar', 'Överraskar']];
   let h = `${sekHuvud(0, A.rubrik || 'Rekommendationer', 'uppdaterad ' + rekDag(R.skapad))}
+    ${borsRad(R)}
     <p class="rek-intro">${esc(A.ingress || '')}</p>
     <div class="rek-over">${L.map(x => `<button class="kort" data-till="rek-${esc(x.id)}">${rekStampel(x.stampel)}<b>${esc(x.namn)}</b><small>${esc(x.horisont || '')}</small><span class="num">${nf((x.kop || []).length)} att köpa${(x.hall || []).length ? ` · ${nf(x.hall.length)} behåll` : ''}</span></button>`).join('')}</div>
     <div class="grupp">
       ${R.handla ? `<button class="rad-lank" data-till="rek-handla"><span>${esc(R.handla.rubrik || 'Så handlar du')}</span><i aria-hidden="true"></i></button>` : ''}
       ${R.vantad ? `<button class="rad-lank" data-till="rek-vantad"><span>${esc(R.vantad.rubrik || 'Förväntad avkastning')}</span><i aria-hidden="true"></i></button>` : ''}
-      ${(R.laget || []).length ? las('Marknaden i dag', `<div class="arkiv-tal rek-laget">${R.laget.map(x => `<span><small>${esc(x.omrade)}</small><b class="num">${pct(x.over200, 0, false)}</b><small>över sitt 200-dagarssnitt · ${pct(x.man1, 0)} på en månad · ${pct(x.ar1, 0)} på ett år</small></span>`).join('')}</div>`,
+      ${(R.laget || []).length && !R.laget.some(x => x.lage) ? las('Marknaden i dag', `<div class="arkiv-tal rek-laget">${R.laget.map(x => `<span><small>${esc(x.omrade)}</small><b class="num">${pct(x.over200, 0, false)}</b><small>över sitt 200-dagarssnitt · ${pct(x.man1, 0)} på en månad · ${pct(x.ar1, 0)} på ett år</small></span>`).join('')}</div>`,
         {}) : ''}
     </div>
     <p class="liten rek-not">Våra egna beräkningar, inte råd från någon bank eller mäklare. Kurser till och med ${rekDag(R.kurser_till, { day: 'numeric', month: 'long' })}.</p>`;
@@ -645,8 +693,9 @@ function rekPlan(a) {
     'Äg': inn?.till_datum ? `till ${rekDag(inn.till_datum, { day: 'numeric', month: 'short', year: 'numeric' })}` : '',
     'Sälj': s && (s.krav || []).length ? `${nf(s.klarar ?? 0, 0)} av 3 krav` : '',
     'Mål': ok(a.salj_trigger?.kurs) ? rekPris(a.salj_trigger.kurs, a.valuta) : '' }[x.steg] || '');
+  const lugn = ok(sk?.insats_lugn) ? `<p class="liten">Hälften är ${String(+(sk.insats_lugn * 100).toFixed(2)).replace('.', ',')}\u00a0% av sparpengarna. Ett råd, inget krav.</p>` : '';
   const mal = n => n ? `<p style="margin-top:10px"><b>Målet nåddes ${rekDag(n.dag)}.</b> ${esc(n.text || '')}</p>${malVal(n)}` : '';
-  return `<h3 class="rek-h">Planen</h3><div class="grupp rek-plan">${P.map(x => las(esc(x.steg), `<p>${esc(x.text)}</p>${x.steg === 'Sälj' ? krav : ''}${x.steg === 'Mål' ? mal(a.salj_trigger?.nadd) : ''}`, { sv: sv(x), cls: x.steg === 'Obs' ? 'obs' : '' })).join('')}</div>`;
+  return `<h3 class="rek-h">Planen</h3><div class="grupp rek-plan">${P.map(x => las(esc(x.steg), `<p>${esc(x.text)}</p>${x.steg === 'Sälj' ? krav : ''}${x.steg === 'Mål' ? mal(a.salj_trigger?.nadd) : ''}${x.steg === 'Hur mycket' ? lugn : ''}`, { sv: sv(x), cls: x.steg === 'Obs' ? 'obs' : '' })).join('')}</div>`;
 }
 function rekSak(a) {
   const sk = a.sakerhet, H = sk?.historik; if (!sk) return '';
@@ -1903,8 +1952,8 @@ document.addEventListener('change', e => {
   if (e.target.id === 'mina-mejl' && konto()) { S.konto.mejl = e.target.checked; kontoSpara(); renderPortfolj(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') stangArk(); });
-['pointermove', 'touchmove'].forEach(t => document.addEventListener(t, e => { kurvHover(e); jmfHover(e); fanHover(e); }, { passive: true }));
-['pointerleave', 'touchend', 'pointerout'].forEach(t => document.addEventListener(t, e => { if (e.type !== 'pointerout' || !e.relatedTarget?.closest?.('[data-kurva],[data-jmf],[data-fan]')) { kurvSlut(e); jmfSlut(e); fanSlut(e); } }, { passive: true }));
+['pointermove', 'touchmove'].forEach(t => document.addEventListener(t, e => { kurvHover(e); jmfHover(e); fanHover(e); borsHover(e); }, { passive: true }));
+['pointerleave', 'touchend', 'pointerout'].forEach(t => document.addEventListener(t, e => { if (e.type !== 'pointerout' || !e.relatedTarget?.closest?.('[data-kurva],[data-jmf],[data-fan],[data-bors]')) { kurvSlut(e); jmfSlut(e); fanSlut(e); borsSlut(e); } }, { passive: true }));
 addEventListener('mnc-data', () => visa(window.MNC_DATA));
 addEventListener('hashchange', () => {
   const h = location.hash.slice(1), f = franHash(h);

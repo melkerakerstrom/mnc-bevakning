@@ -22,6 +22,7 @@ P6, AVK = j("prov6_E.json"), j("avk_modell.json")      # förväntad avkastning:
 P7 = j("prov7_E.json")                 # toppval: domen på åtta nya börser
 MM, MG, MV = j("topp_modell.json"), j("mal_grupper.json"), j("mal_val.json")          # säljmålet: formeln, hur ofta det nås, och vad de tre valen gett när det är nått
 P9 = {(w, k): j(f"prov9_{w}_{k}.json") for w in "NEU" for k in ("KORT", "MEDEL")}     # samma val som portföljer i Norden, på åtta andra börser och i USA
+P10 = j("prov10.json")                # börsens skick: full insats mot halv i svag börs, i Norden, på åtta andra börser och i USA
 P5 = j("prov5.json")                   # köpsignal, ägartid, säljregler och säkerhet: N = Norden (där reglerna togs fram), E = åtta nya börser
 
 
@@ -117,6 +118,11 @@ HANDLA = dict(
 MALV = lambda k, v, a, g_="alla": dict(medel=medel, kort=kort)[k]["mal"]["val"][g_][v][a]  # noqa: E731
 MALP = lambda k, w, i, a: next(x for x in dict(medel=medel, kort=kort)[k]["mal"]["prov"][w]["satt"] if x["id"] == i)[a]  # noqa: E731
 
+MISSAT = sorted(x["missat"] for w in "NEU" for x in P10["bottnar"][w]["bottnar"] if x["missat"] is not None)
+BL = dict(lan=j("prov10_lan.json")["snitt"], regel="Likaviktat index över områdets aktier mot sitt snitt för 200 dagar", snitt=P10["snitt"], missat=dict(median=round(float(pd.Series(MISSAT).median()), 1), mest=round(MISSAT[-1], 1), antal=len(MISSAT)),
+          prov=[dict(marknad=mn, lista=k, **{x: {a: round(P10["prov"][f"{w}_{K_}"][x][a], 1) for a in ("per_ar", "sd", "fall")} for x in ("full", "halv", "sparr")}) for w, mn in (("N", "Norden"), ("E", "Åtta andra börser i Europa"), ("U", "USA")) for k, K_ in LN[1:]])
+BF = lambda k, x, a: P10["prov"][k][x][a]  # noqa: E731
+
 # --------------------------------------------------------------------------- nycklarna
 f = lambda k, i, per="alla": NY[k][per]["femtedelar"][i]  # noqa: E731
 u = lambda k, vem: NY[k]["alla"][vem]  # noqa: E731
@@ -187,6 +193,11 @@ T = dict(
                          ["Skillnaden mellan aktierna", f"Den är liten men går att mäta. Halvan med högst siffra gick {p(100 * min(P6[k]['skillnad'][0] for k in ('KORT', 'MEDEL', 'LANG')), 1)[:-2]} till {p(100 * max(P6[k]['skillnad'][0] for k in ('KORT', 'MEDEL', 'LANG')), 1)} bättre än den andra halvan på samma lista."],
                          ["Chans till förlust", "Även en bra aktie går ofta back. Därför ska du köpa flera."],
                          ["Försiktigt räknat", f"I provet gick den långsiktiga listan {p(100 * P6['LANG']['utfall'])} på ett år, men vi räknar med {p(100 * P6['LANG']['mu'])}. Åren var ovanligt bra, och bolag som har försvunnit från börsen saknas i siffrorna."]]),
+    borslage=dict(rubrik="Börsens skick", ingress="En bakgrund till hur mycket du satsar. Den stoppar inga köp.",
+                  punkter=[["Så mäts det", "Alla våra aktier i området väger lika i ett index. Ligger det över sitt snitt för 200 dagar är börsen stark, annars svag. Ligger det under det snittet men över sitt snitt för 50 dagar är den på väg upp."],
+                           ["Varför halv insats i svag börs", f"I sex prov blev avkastningen i snitt lika hög, {p(P10['snitt']['halv']['per_ar'], 1)} mot {p(P10['snitt']['full']['per_ar'], 1)} om året, men det största fallet blev {p(-P10['snitt']['halv']['fall'])} i stället för {p(-P10['snitt']['full']['fall'])}. Det gällde inte överallt: europeiska raketer gav {p(BF('E_KORT', 'halv', 'per_ar'), 1)} om året i stället för {p(BF('E_KORT', 'full', 'per_ar'), 1)}."],
+                           ["Varför inte sluta köpa", f"Signalen kommer sent. Efter hälften av {len(MISSAT)} stora fall hade börsen redan stigit minst {p(BL['missat']['median'])} från botten innan den räknades som stark igen. Med halv insats är du med från början."],
+                           ["Vad den inte klarar", "Snabba krascher. När börserna föll våren 2020 hann signalen inte med, och raketerna i Norden och USA föll lika mycket ändå."]]),
     teman=dict(rubrik="Samhällets teman just nu", text="Så har börshandlade fonder för varje tema gått på sex månader. Sambandet med vad som händer sedan var svagt i provet, och stort intresse på Wikipedia hjälpte inte alls. Temat styr därför inga köp."),
     lang=dict(namn="Långsiktigt", horisont="Minst 1 år, gärna 3 eller mer", ingress="Bolag som tjänar pengar, vårdar sina ägare och växer försiktigt, och vars kurs redan går åt rätt håll.", stampel=dict(text="DELVIS BEVISAD", niva="gul"),
               dom="Regeln höll på åtta börser den inte var byggd på, men rapporterna räcker bara till att prova 2022–2026.",
@@ -204,7 +215,7 @@ T = dict(
               chans_text=f"Efter tre månader hade {c(kst['upp'])} av de starka och {c(ks['upp'])} av de svagare signalerna stigit. Så ungefär fyra av tio går back. {c(kst['plus20'])} av de starka steg minst 20 % och {c(kst['minus20'])} föll minst 20 %.",
               risk="Högst risk av de tre. En enskild raket är nästan ett myntkast, det är många små köp som ger fördelen."),
 )
-json.dump(dict(nycklar=N, forklarar=FM, handla=HANDLA, vantad=VANTAD, toppval=TOPPVAL, listor=dict(lang=lang, medel=medel, kort=kort)), open(os.path.join(ROT, "config", "rek_bevis.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+json.dump(dict(nycklar=N, forklarar=FM, borslage=BL, handla=HANDLA, vantad=VANTAD, toppval=TOPPVAL, listor=dict(lang=lang, medel=medel, kort=kort)), open(os.path.join(ROT, "config", "rek_bevis.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 json.dump(T, open(os.path.join(ROT, "config", "rek_texter.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 for x in N:
     print("-", x["rubrik"], "|", x["text"], x.get("staplar"))

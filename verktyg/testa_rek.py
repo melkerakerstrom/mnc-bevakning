@@ -28,16 +28,30 @@ class Klippt(R.Kalla):
 
 
 R.Kalla = Klippt
-st, ut = {}, None
+st, ut, skick = {}, None, []
 dagar = [d for d in pd.bdate_range(fran, sys.argv[4] if len(sys.argv) > 4 else "2026-12-23") if str(d.date()) not in ("2026-12-24", "2026-12-25")][::steg]
 for d in dagar:
     NU[0] = dt.datetime(d.year, d.month, d.day, 20, 0, tzinfo=R.SE)
     st = json.loads(json.dumps(R.rena(st)))                      # tillståndet ska tåla att sparas och läsas varje dag
     ut = R.uppdatera(st, nu=NU[0])
     a = json.dumps(R.rena(st), sort_keys=True)
+    skick += [(x["omrade"], str(d.date()), x["lage"], x["over_pct"]) for x in ut["laget"]]
+    for y in ut["listor"]:                                       # halv insats föreslås bara i svag börs, bara på raketer och mellannivå, och stoppar inget köp
+        for x in y["kop"] + y["hall"]:
+            sk, svag = x["sakerhet"], y["id"] != "lang" and not x["kop_dag"] and next(z for z in ut["laget"] if z["omrade"] == R.omrade(x["bors"]))["lage"] != "stark"
+            assert ("lugnare val" in next(q["text"] for q in x["plan"] if q["steg"] == "Hur mycket")) == svag and (not sk or sk.get("insats_lugn") == (round(sk["max_andel"] / 2, 4) if svag else None)), x
     if d == dagar[len(dagar) // 2]:                              # samma dag två gånger får inte ändra något
         R.uppdatera(st, nu=NU[0])
         assert json.dumps(R.rena(st), sort_keys=True) == a, "andra körningen samma dag ändrade tillståndet"
+# börsens skick får bara ändra texten om insatsen: samma dag en gång till, som om börsen vore svag respektive stark
+akta, lagen = R.borsindex, []
+for l_ in (0, 2):
+    R.borsindex = lambda A, l_=l_: (*akta(A)[:2], akta(A)[2] * 0 + l_)
+    s2 = json.loads(json.dumps(R.rena(st)))
+    u2 = R.uppdatera(s2, nu=NU[0])
+    lagen.append((json.dumps(R.rena(s2), sort_keys=True), [(y["id"], [(x["s"], x["beslut"], x["salj_senast"], x["kurs"]) for x in y["kop"] + y["hall"]]) for y in u2["listor"]]))
+R.borsindex = akta
+assert lagen[0] == lagen[1] and lagen[0][0] == json.dumps(R.rena(st), sort_keys=True), "börsens skick ändrade något annat än insatsen"
 P = pd.DataFrame(st["poster"])
 print(P.assign(skal=P.get("ut_skal")).fillna({"skal": ""}).groupby(["lista", "status", "skal"]).size().to_string())
 fel = 0
@@ -96,6 +110,27 @@ for b in {R.universum().bors[p["s"]] for p in st["poster"] if p["kop_dag"]}:    
     snitt[b] = r.ffill(limit=5).pct_change(fill_method=None).clip(-.5, 1).mean(axis=1)
 diff = [p["b"] - (1 + snitt[R.universum().bors[p["s"]]].loc[pd.Timestamp(p["kop_dag"]):p["uppd"]].iloc[1:]).prod() for p in st["poster"] if p["kop_dag"]]
 print("börssnitt, bokfört minus fristående (alla aktier, även de minsta): medel", round(float(np.mean(diff)), 4), "max", round(float(np.max(np.abs(diff))), 4))
+U = R.universum()
+mot = {}
+for o in ("Norden", "Europa"):                                   # börsens skick, räknat fristående ur rådatan dag för dag
+    akt = [HEL.d["kurs"][x].A.dropna() for x in U.index[U.bors.map(R.omrade) == o] if HEL.d["kurs"].get(x) is not None]
+    summa, antal = {}, {}
+    for a in akt:
+        v = a.to_numpy()
+        for t, q in zip(a.index[1:], v[1:] / v[:-1] - 1):
+            summa[t], antal[t] = summa.get(t, 0) + min(1, max(-.5, q)), antal.get(t, 0) + 1
+    niva, bana = 1.0, []
+    for t in sorted(t for t in antal if antal[t] > 50 and t.dayofweek < 5):
+        niva *= 1 + summa[t] / antal[t]
+        bana.append(niva)
+        if len(bana) >= 200:
+            m200, m50 = sum(bana[-200:]) / 200, sum(bana[-50:]) / 50
+            mot[o, str(t.date())] = ("stark" if niva > m200 else "pa_vag_upp" if niva > m50 else "svag", niva / m200 - 1, abs(niva / m50 - 1))
+par = [(x, mot[x[0], x[1]]) for x in skick if (x[0], x[1]) in mot]
+olika = [(x, y) for x, y in par if x[2] != y[0] and min(abs(y[1]), y[2]) > .003]
+fel += len(olika)
+print("börsens skick jämfört med fristående uträkning:", len(par), "av", len(skick), "| olika:", len(olika), olika[:3], "| nära gränsen och olika:", sum(x[2] != y[0] for x, y in par) - len(olika),
+      "| största skillnad mot snittet:", round(max(abs(x[3] - y[1]) for x, y in par), 4), "|", pd.Series([x[0] + " " + x[2] for x in skick]).value_counts().to_dict())
 print("avvikelser:", fel, "| dubbletter:", dub, "| veckodagar i avslutade:", hall.min() if len(hall) else None, hall.max() if len(hall) else None)
 for x in ut["listor"]:
     print(x["id"], x["tratt"], len(x["kop"]), len(x["hall"]), len(x["klara"]), x["uppfoljning"])

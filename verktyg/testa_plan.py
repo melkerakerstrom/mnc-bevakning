@@ -210,6 +210,26 @@ assert best(granskning(lugn, slut=5))["lage"] == "giltig" and best(granskning(lu
 b = best(granskning(lugn, lag={3: 96.5}, slut=5))
 assert b["lage"] == "gick_in" and b["handelse"] == f"gick_in:{D(3)}", b
 assert best(granskning(lugn, lag={0: 96.5}, slut=5))["lage"] == "giltig"                          # samma dag som ordern lades räknas inte
+# --------------------------------------------------------------------------- börsens skick
+tid = pd.bdate_range("2024-01-02", periods=420)
+
+
+def skick(steg):
+    """Två börser där alla aktier rör sig lika mycket varje dag enligt steg(dag)."""
+    A = [pd.DataFrame(np.cumprod(np.tile([1 + steg(i) for i in range(420)], (60, 1)), axis=1).T, tid) for _ in range(2)]
+    return R.borsindex(A)
+
+
+v, s200, lage = skick(lambda i: .001)
+assert (lage == 2).all() and len(lage) == 220 and abs(v.iloc[-1] - 1.001 ** 419) < 1e-9
+assert (skick(lambda i: -.001)[2] == 0).all()
+v, s200, lage = skick(lambda i: .001 if i < 250 else -.004 if i < 330 else .003)      # upp, ner, upp igen: stark, svag, på väg upp, stark
+assert [int(x) for x in lage[lage.diff() != 0]] == [2, 1, 0, 1, 2] or [int(x) for x in lage[lage.diff() != 0]] == [2, 0, 1, 2], lage[lage.diff() != 0]
+hand = np.cumprod([1 + (.001 if i < 250 else -.004 if i < 330 else .003) if i else 1 for i in range(420)])
+assert all(abs(v[tid[i]] - hand[i]) < 1e-9 and abs(s200[tid[i]] - hand[i - 199:i + 1].mean()) < 1e-9 for i in (200, 300, 419))      # första dagen har ingen förändring
+trasig = [pd.DataFrame(1.0, tid, range(60)), pd.DataFrame(1.0, tid[np.arange(420) % 10 != 0], range(60, 120))]
+trasig[0].iloc[300:, 0] = 1e-6                                    # en krasch till noll drar högst ner sin andel gånger 50 %
+assert abs(R.borsindex(trasig)[0].iloc[-1] - (1 - .5 / 60)) < 1e-9, R.borsindex(trasig)[0].iloc[-1]
 # --------------------------------------------------------------------------- utan granskning ska felet vara tydligt
 R.SENASTE = None
 try:

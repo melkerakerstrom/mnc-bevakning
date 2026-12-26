@@ -666,3 +666,25 @@ div.mal-knapp{cursor:default}
 button.mal-knapp:active{transform:scale(.985)}
 .rek-beslut .mal-val{margin-bottom:0}
 .rek-beslut p.liten{font-size:13.5px;color:var(--muted);margin-top:8px}
+/* Granskaren 1.6: börsens skick, en diskret rad högst upp i Rekommendationer */
+.grupp.bors{margin:4px 0 14px}
+.bors-sum{display:grid;gap:2px}
+.bors-sum>span{font-weight:600}
+.bors-sum small{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:14px;font-weight:500;color:var(--muted)}
+.bors-sum small span{display:inline-flex;align-items:center;white-space:nowrap}
+.bors-prick{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;flex:none}
+.bors-omr{padding:12px 0 4px;border-top:var(--hair)}
+.bors-omr:first-of-type{border-top:0;padding-top:4px}
+.bors-rub{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bors-rub b{font-family:var(--serif);font-size:19px;font-weight:500}
+.bors-omr>p{margin:6px 0 0;font-size:15.5px;line-height:1.45}
+.bors-omr>p.liten{margin-top:8px}
+.bors-graf{margin:10px 0 0}
+.bors-graf .graf{height:auto;aspect-ratio:340/150;margin-top:0;touch-action:pan-y}
+.bors-graf .axel{font:11px var(--sans);fill:var(--muted)}
+.bors-graf .expo-leg{margin-top:4px;font-size:13px}
+.bors-h{margin:16px 0 4px;font-size:15px;font-weight:650}
+.bors-las .utf-i>p{font-size:15.5px}
+.bors-tab{width:100%;font-size:13.5px;margin-top:6px}
+.bors-tab td small{display:block;color:var(--muted);font-size:12px;font-weight:400}
+.bors-tab td:first-child{text-align:left}

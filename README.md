@@ -103,7 +103,9 @@ räknas på personens egen köpkurs (säljtrigger, nödbroms) kommer från motor
 säljdag och förlängning) och notiserna skickas en gång per `handelse`. Innehavets `antal` är det ursprungliga köpet;
 sålda aktier samlas i `halv_sald`. Köpnotiser skickas bara för `toppval`. Från 1.5 är målet en signal, inte en
 försäljning: när det nås (`lage: mal`) väljer personen Skydda vinsten (`vid_mal.val = golv`), Behåll hela vägen
-(`plan`) eller Ta vinsten (sälj allt), och valet skickas med innehavet.
+(`plan`) eller Ta vinsten (sälj allt), och valet skickas med innehavet. Från 1.6 visar Rekommendationer börsens skick
+(`laget[].lage`, `borslage`) som en diskret rad högst upp. Det är en bakgrund: inga köp stoppas och ingen notis skickas
+när skicket byter. När börsen inte är stark visas `sakerhet.insats_lugn` som ett råd under Hur mycket.
 
 **Ferrarimålet:** under Portföljer finns en växel till Ferrarimålet, som räknar hur länge det tar tills kapitalet räcker
 till en begagnad Ferrari 812 Superfast. Strategiernas backtestade månader (aug 2001–dec 2026) räknas om till kronor med

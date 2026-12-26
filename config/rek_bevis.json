@@ -229,6 +229,169 @@
    "ovrigt": 61.9
   }
  ],
+ "borslage": {
+  "lan": {
+   "alltid125": {
+    "per_ar": 17.67,
+    "fall": -57.62,
+    "lanat": 22.17
+   },
+   "full": {
+    "per_ar": 15.43,
+    "fall": -48.95,
+    "lanat": 0.0
+   },
+   "stark125": {
+    "per_ar": 17.55,
+    "fall": -49.57,
+    "lanat": 19.1
+   }
+  },
+  "regel": "Likaviktat index över områdets aktier mot sitt snitt för 200 dagar",
+  "snitt": {
+   "full": {
+    "per_ar": 15.4,
+    "fall": -48.9,
+    "sd": 19.1
+   },
+   "halv": {
+    "per_ar": 15.5,
+    "fall": -40.1,
+    "sd": 17.4
+   },
+   "sparr": {
+    "per_ar": 15.1,
+    "fall": -38.0,
+    "sd": 17.4
+   },
+   "starkare": {
+    "per_ar": 18.7,
+    "fall": -49.3,
+    "sd": 21.9
+   }
+  },
+  "missat": {
+   "median": 16.3,
+   "mest": 50.8,
+   "antal": 23
+  },
+  "prov": [
+   {
+    "marknad": "Norden",
+    "lista": "medel",
+    "full": {
+     "per_ar": 19.4,
+     "sd": 17.7,
+     "fall": -45.6
+    },
+    "halv": {
+     "per_ar": 19.2,
+     "sd": 15.9,
+     "fall": -35.3
+    },
+    "sparr": {
+     "per_ar": 18.1,
+     "sd": 15.9,
+     "fall": -34.0
+    }
+   },
+   {
+    "marknad": "Norden",
+    "lista": "kort",
+    "full": {
+     "per_ar": 18.9,
+     "sd": 17.5,
+     "fall": -40.9
+    },
+    "halv": {
+     "per_ar": 18.9,
+     "sd": 16.4,
+     "fall": -35.9
+    },
+    "sparr": {
+     "per_ar": 18.4,
+     "sd": 16.7,
+     "fall": -36.9
+    }
+   },
+   {
+    "marknad": "Åtta andra börser i Europa",
+    "lista": "medel",
+    "full": {
+     "per_ar": 14.9,
+     "sd": 16.4,
+     "fall": -47.4
+    },
+    "halv": {
+     "per_ar": 15.8,
+     "sd": 14.5,
+     "fall": -33.5
+    },
+    "sparr": {
+     "per_ar": 15.1,
+     "sd": 14.5,
+     "fall": -30.6
+    }
+   },
+   {
+    "marknad": "Åtta andra börser i Europa",
+    "lista": "kort",
+    "full": {
+     "per_ar": 22.1,
+     "sd": 17.0,
+     "fall": -41.1
+    },
+    "halv": {
+     "per_ar": 19.8,
+     "sd": 15.4,
+     "fall": -33.5
+    },
+    "sparr": {
+     "per_ar": 19.2,
+     "sd": 15.4,
+     "fall": -32.3
+    }
+   },
+   {
+    "marknad": "USA",
+    "lista": "medel",
+    "full": {
+     "per_ar": 9.4,
+     "sd": 22.4,
+     "fall": -61.3
+    },
+    "halv": {
+     "per_ar": 9.1,
+     "sd": 19.8,
+     "fall": -49.4
+    },
+    "sparr": {
+     "per_ar": 9.4,
+     "sd": 19.5,
+     "fall": -40.9
+    }
+   },
+   {
+    "marknad": "USA",
+    "lista": "kort",
+    "full": {
+     "per_ar": 7.9,
+     "sd": 23.7,
+     "fall": -57.3
+    },
+    "halv": {
+     "per_ar": 10.5,
+     "sd": 22.6,
+     "fall": -53.3
+    },
+    "sparr": {
+     "per_ar": 10.6,
+     "sd": 22.5,
+     "fall": -53.3
+    }
+   }
+  ]
+ },
  "handla": {
   "vanta": [
    {

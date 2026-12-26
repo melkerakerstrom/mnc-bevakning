@@ -118,6 +118,28 @@
    ]
   ]
  },
+ "borslage": {
+  "rubrik": "Börsens skick",
+  "ingress": "En bakgrund till hur mycket du satsar. Den stoppar inga köp.",
+  "punkter": [
+   [
+    "Så mäts det",
+    "Alla våra aktier i området väger lika i ett index. Ligger det över sitt snitt för 200 dagar är börsen stark, annars svag. Ligger det under det snittet men över sitt snitt för 50 dagar är den på väg upp."
+   ],
+   [
+    "Varför halv insats i svag börs",
+    "I sex prov blev avkastningen i snitt lika hög, 15,5 % mot 15,4 % om året, men det största fallet blev 40 % i stället för 49 %. Det gällde inte överallt: europeiska raketer gav 19,8 % om året i stället för 22,1 %."
+   ],
+   [
+    "Varför inte sluta köpa",
+    "Signalen kommer sent. Efter hälften av 23 stora fall hade börsen redan stigit minst 16 % från botten innan den räknades som stark igen. Med halv insats är du med från början."
+   ],
+   [
+    "Vad den inte klarar",
+    "Snabba krascher. När börserna föll våren 2020 hann signalen inte med, och raketerna i Norden och USA föll lika mycket ändå."
+   ]
+  ]
+ },
  "teman": {
   "rubrik": "Samhällets teman just nu",
   "text": "Så har börshandlade fonder för varje tema gått på sex månader. Sambandet med vad som händer sedan var svagt i provet, och stort intresse på Wikipedia hjälpte inte alls. Temat styr därför inga köp."

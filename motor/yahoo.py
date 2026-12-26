@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 import requests
 
-UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) mnc-bevakning/1.0"}
+UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"}
 CHART = "https://query2.finance.yahoo.com/v8/finance/chart/{}"
 SPARK = "https://query1.finance.yahoo.com/v7/finance/spark"
 NY = "America/New_York"

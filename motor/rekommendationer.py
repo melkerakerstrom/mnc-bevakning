@@ -37,7 +37,9 @@ VÄNTAD  Börsen (8 % per år) plus listans försprång plus aktiens styrka och 
         förlust räknas ur aktiens svängningar. Klarade alla fem kraven på åtta nya börser, men skillnaderna mellan aktierna är små.
 SÄKERHET 0–100: 100 minus risken i procent att någon gång inom sex månader ligga minst 20 % under köpkursen, skattad ur svängningarna.
 
-Reglerna är låsta (rekommendationer/ i projektfilerna: FORREGISTRERING.md, TILLAGG1–9.md). Ändra dem inte utan ett nytt prov och
+BÖRSEN  Bakgrund, ingen spärr: ligger ett likaviktat index över områdets aktier under sitt snitt för 200 dagar visas halv insats som ett lugnare val för
+        medel och raket. I provet gav det i snitt lika mycket per år och en knapp femtedel mindre största fall, men europeiska raketer tappade.
+Reglerna är låsta (rekommendationer/ i projektfilerna: FORREGISTRERING.md, TILLAGG1–10.md). Ändra dem inte utan ett nytt prov och
 ett nytt versionsnummer. Listorna är råd och påverkar aldrig modellportföljerna i Motvikt.
 """
 import argparse
@@ -60,7 +62,7 @@ except ImportError:  # körs fristående vid test
 
 ROT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SE = ZoneInfo("Europe/Stockholm")
-VERSION = "1.5"
+VERSION = "1.6"
 CHART = "https://query{}.finance.yahoo.com/v8/finance/chart/{}"
 FUND = "https://query{}.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{}"
 NORDEN = {"Stockholm", "Helsingfors", "Köpenhamn", "Oslo"}
@@ -430,6 +432,15 @@ def dagar_till(fran, till, bors):
     ar = pd.Timestamp(fran).year
     H = np.array([x.date() for y in range(ar, ar + 5) for x in helger(bors, y)], dtype="datetime64[D]")
     return int(np.busday_count(pd.Timestamp(fran).date(), pd.Timestamp(till).date(), holidays=H))
+
+
+def borsindex(A):
+    """Likaviktat index över alla aktier i ett område, en matris per börs, och dess skick varje dag: 2 stark (över snittet för 200 dagar), 1 på väg upp (under det men över 50), 0 svag."""
+    q = [a.pct_change(fill_method=None).clip(-.5, 1) for a in A]
+    n = pd.concat([x.notna().sum(axis=1) for x in q], axis=1).sum(axis=1)
+    v = (1 + (pd.concat([x.sum(axis=1) for x in q], axis=1).sum(axis=1) / n.clip(lower=1))[n > min(50, n.median() / 2)].fillna(0)).cumprod()
+    s200, s50 = v.rolling(200).mean(), v.rolling(50).mean()
+    return v, s200, pd.Series(np.where(v > s200, 2, np.where(v > s50, 1, 0)), v.index)[s200.notna()]
 
 
 def handelsdag(dag, n, bors):
@@ -920,8 +931,14 @@ class Granskning:
             f, h = INSATS[sk["klass"]], self.B["listor"][l]["sakerhet"][sk["klass"]]
             sk.update(vid_kop=p.get("sakerhet_kop"), risk_pct=100 - sk["poang"], insats=f[0], insats_andel=round(f[1], 2), max_andel=round(ANDEL[l] * f[1] * 200) / 200, historik=h,
                       text=f"Av 100 aktier som svänger lika mycket föll {100 - sk['poang']} någon gång minst {proc(.2)} under köpkursen inom sex månader.")
+        bl = self.borsen(omrade(self.u.bors[s])) if l in MAL_LISTOR and not agd else None      # börsens skick i bakgrunden, bara före köpet
+        svag = bl and bl["insats"] < 1
+        if sk and bl:
+            sk.update(borsen=bl["lage"], insats_lugn=round(sk["max_andel"] / 2, 4) if svag else None)
         plan = [dict(steg="Köp", text=tr["text"]),
-                dict(steg="Hur mycket", text=f"{sk['insats']}: högst {proc(sk['max_andel'], 0 if round(100 * sk['max_andel'], 1) % 1 == 0 else 1)} av sparpengarna, eftersom säkerheten är {sk['klass'].lower()}." if sk else "Halv insats, historiken är för kort för ett säkerhetsbetyg."),
+                dict(steg="Hur mycket", text=f"{sk['insats']}: högst {proc(sk['max_andel'], 0 if round(100 * sk['max_andel'], 1) % 1 == 0 else 1)} av sparpengarna, eftersom säkerheten är {sk['klass'].lower()}." if sk else "Halv insats, historiken är för kort för ett säkerhetsbetyg.") if not svag else
+                dict(steg="Hur mycket", text=(f"{sk['insats']}: högst {proc(sk['max_andel'], 0 if round(100 * sk['max_andel'], 1) % 1 == 0 else 1)} av sparpengarna, eftersom säkerheten är {sk['klass'].lower()}." if sk else "Halv insats, historiken är för kort för ett säkerhetsbetyg.")
+                     + f" Börsen är {'svag' if bl['lage'] == 'svag' else 'på väg upp men under sitt snitt'} just nu, så hälften av det är ett lugnare val."),
                 dict(steg="Äg", text=innehav["text"]), *([dict(steg="Mål", text=tg["text"])] if tg else []), dict(steg="Sälj", text=sa["text"] + (" " + sa["broms_text"] if broms else " Ingen nödbroms: på raketer hjälpte den knappt."))]
         return dict(ingang=i, trigger=tr, innehav=innehav, salj_trigger=tg, salj=sa, sakerhet=sk, vantad=self.vantad_ut(p, m, t, till, tr["lage"]), plan=plan, kop_senast=sista, salj_senast=till)
 
@@ -1048,18 +1065,36 @@ class Granskning:
             x["sakerhet"].update(rang=1 + sum(v > alla[x["s"]] for v in alla.values()), av=len(alla))
         return dict(version=VERSION, skapad=self.nu.strftime("%Y-%m-%d %H:%M"), kurser_till=str(self.idag.date()), start=self.st["start"],
                     korning=dict(self.antal, sekunder=round(sek, 1), jamforda_bolag=sum(x["antal"] for x in self.st["matris"].values()), anmarkningar=self.fel),
-                    laget=self.laget(), allmant=T["allmant"], handla=dict(T["handla"], bevis=self.B["handla"]),
+                    laget=self.laget(), borslage=dict(T["borslage"], bevis=self.B["borslage"]), allmant=T["allmant"], handla=dict(T["handla"], bevis=self.B["handla"]),
                     vantad=dict(T["vantad"], bevis=self.B["vantad"]["bevis"]), nycklar=self.B["nycklar"], teman=self.teman(T), toppval=self.B["toppval"], valutor=self.fx, listor=listor)
 
+    def borsen(self, o):
+        """Börsens skick i ett område, med färdiga texter. Bakgrund till insatsen, stoppar inga köp (tillägg 10)."""
+        if o not in self.__dict__.setdefault("_borsen", {}):
+            v, s200, lage = borsindex([m["A"] for b, m in self.mat.items() if omrade(b) == o])
+            l, over = int(lage.iloc[-1]), float(v.iloc[-1] / s200.iloc[-1] - 1)
+            bytt = lage.index[(lage != l).to_numpy()]
+            sedan = str(lage.index[lage.index > bytt[-1]][0].date()) if len(bytt) else None
+            namn = dict(Norden="De nordiska börserna", Europa="Börserna i övriga Europa")[o]
+            text = f"{namn} ligger {proc(abs(over), 1)} {'över' if over > 0 else 'under'} sitt snitt för 200 dagar. "
+            if sedan:
+                text += f"Så har det varit sedan {_dag(sedan)}. " if l != 1 else ""
+            text += ("Full insats gäller.", "De ligger ändå över snittet för 50 dagar, och uppgångar börjar ofta så. Halv insats är det lugnare valet.", "Då är de stora fallen vanligare. Halv insats är det lugnare valet, men sluta inte köpa.")[2 - l]
+            w = np.unique(np.linspace(len(v) - min(252, len(lage)), len(v) - 1, 53).astype(int))
+            self._borsen[o] = dict(omrade=o, lage=("svag", "pa_vag_upp", "stark")[l], rubrik=("Svag", "På väg upp", "Stark")[l], text=text, over_pct=over, sedan=sedan, insats=1.0 if l == 2 else .5,
+                                   kurva=[round(float(x / v.iloc[w[0]] * 100), 1) for x in v.iloc[w]], snitt200=[round(float(x / v.iloc[w[0]] * 100), 1) for x in s200.iloc[w]], dagar=[str(x.date()) for x in v.index[w]])
+        return self._borsen[o]
+
     def laget(self):
-        """Hur breda uppgångarna är just nu. Bakgrund, styr inga köp (att avstå i svag marknad gav inget i provet)."""
+        """Hur börserna mår just nu: skicket, och hur breda uppgångarna är."""
         ut = []
         for o in ("Norden", "Europa"):
             M = [m for b, m in self.mat.items() if omrade(b) == o]
+            if not M:
+                continue
             sma = np.concatenate([m["sma"].iloc[-1].where(m["oms"].iloc[-1] > 1e5).dropna().to_numpy() for m in M])
-            r = pd.DataFrame({i: m["snitt"].pct_change() for i, m in enumerate(M)}).sort_index().mean(axis=1).fillna(0)
-            v = (1 + r).cumprod()
-            ut.append(dict(omrade=o, over200=float((sma > 0).mean()), man1=float(v.iloc[-1] / v.iloc[-22] - 1), ar1=float(v.iloc[-1] / v.iloc[-253] - 1)))
+            v = borsindex([m["A"] for m in M])[0]
+            ut.append(dict(self.borsen(o), over200=float((sma > 0).mean()), man1=float(v.iloc[-1] / v.iloc[-22] - 1), ar1=float(v.iloc[-1] / v.iloc[-min(253, len(v))] - 1)))
         return ut
 
     def teman(self, T):
