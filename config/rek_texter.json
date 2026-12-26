@@ -36,11 +36,41 @@
    "Köp flera aktier. Fördelen syns i gruppen, inte i varje aktie.",
    "Lägg högst 5 % av sparpengarna i en aktie och högst 2 % i en raket.",
    "Använd bara pengar du klarar dig utan.",
-   "Handla när börsen är öppen och sätt ett högsta pris."
+   "Handla när börsen är öppen och sätt alltid ett högsta pris på ordern."
   ],
   "kostnad": "Utländska aktier kostar mer att handla: courtage plus omkring 0,25 % i valutaväxling åt varje håll på Avanza.",
   "usa": "Amerikanska aktier är inte med. I provet slog en liten lista inte en vanlig indexfond på USA, så där är fonden ett bättre val.",
   "reservation": "Proven bygger på bolag som finns kvar på börsen i dag, så siffrorna är något för ljusa. Listorna är inte personlig rådgivning och påverkar inte modellportföljerna."
+ },
+ "handla": {
+  "rubrik": "Så handlar du",
+  "ingress": "Varje aktie har en köpsignal, ett bra ingångspris, en säljdag och ett säkerhetsbetyg. Reglerna togs fram på nordiska aktier och prövades sedan på åtta andra börser. Tio av elva krav höll. Det elfte, att sälja en aktie i förtid när den tappar styrka, föll och används inte.",
+  "punkter": [
+   [
+    "Köp nu",
+    "Kursen ligger inom köpzonen. Köp nästa gång börsen är öppen."
+   ],
+   [
+    "Lägg köporder",
+    "Aktien är värd att köpa, men ett lite lägre pris är vanligt: 68 % av ordrarna på mellannivån gick in inom en månad. Går den inte in i tid köper du ändå."
+   ],
+   [
+    "Vänta",
+    "Kursen har stigit för mycket eller fallit för långt sedan signalen."
+   ],
+   [
+    "Säljdagen",
+    "Är aktien fortfarande stark behåller du den. Starka aktier på mellannivån gick 2,2 % bättre än börsen nästa halvår, svaga 0,8 % sämre."
+   ],
+   [
+    "Nödbroms",
+    "Gäller långsiktigt och mellannivå. Den kostade nästan inget i snitt och gjorde de värsta åren mildare. Bland de sämsta fem av hundra köpen blev det −18 % i stället för −26 % på ett år."
+   ],
+   [
+    "Säkerhet 0–100",
+    "Så många av 100 liknande aktier slapp falla en femtedel inom sex månader. Hög säkerhet betyder mindre risk, inte högre vinst: aktier med låg säkerhet har både rasat oftare och ibland stigit mer."
+   ]
+  ]
  },
  "teman": {
   "rubrik": "Samhällets teman just nu",
@@ -57,7 +87,7 @@
   "dom": "Regeln höll på åtta börser den inte var byggd på, men rapporterna räcker bara till att prova 2022–2026.",
   "gor": [
    "Köp några av aktierna, gärna från olika branscher.",
-   "Behåll även om de lämnar listan. Efter ett år är det dags för en ny granskning.",
+   "Behåll även om de lämnar listan. Sälj efter ett år om aktien inte längre är stark, annars behåll ett halvår till i taget.",
    "Listan görs om i mars, juni, september och december."
   ],
   "chans_text": "Efter ett år hade 74 % av de nordiska och 71 % av de europeiska aktierna stigit, mot 61 % och 60 % av alla. 10 % respektive 8 % hade fallit minst en femtedel.",
@@ -65,7 +95,7 @@
  },
  "medel": {
   "namn": "Mellannivå",
-  "horisont": "Omkring 6 månader",
+  "horisont": "Från 6 månader",
   "ingress": "Nordiska aktier i stadig uppgång, som nått nya toppar med ovanligt mycket handel men inte är överhettade.",
   "stampel": {
    "text": "HÖLL",
@@ -74,7 +104,7 @@
   "dom": "Valdes på Norden, där den slog börsens snitt 19 av 24 år, och höll sedan på åtta nya börser. Men 2026 gick listan sämre: +4 % mot +13 %.",
   "gor": [
    "Köp flera, helst alla tio.",
-   "Behåll i sex månader, även om kursen gungar.",
+   "Behåll i sex månader även om kursen gungar, och längre om aktien fortfarande är stark.",
    "Listan görs om första handelsdagen varje månad."
   ],
   "chans_text": "Efter sex månader hade 59 % stigit, mot 53 % av alla nordiska aktier. 30 % steg minst 20 % och 14 % föll minst 20 %.",
@@ -82,7 +112,7 @@
  },
  "kort": {
   "namn": "Raketer",
-  "horisont": "3 månader",
+  "horisont": "Från 3 månader",
   "ingress": "Starka aktier som nyss slagit till med ett lyft till ny årshögsta och minst tre gånger så mycket handel som vanligt.",
   "stampel": {
    "text": "HÖLL, HÖG RISK",
@@ -91,7 +121,7 @@
   "dom": "Den första raketregeln höll inte och kastades. Den här valdes på Norden och höll sedan på åtta nya börser, både 2003–2017 och 2018–2026.",
   "gor": [
    "Köp före sista köpdag, sedan är signalen för gammal.",
-   "Sälj efter tre månader, även om den gått bra.",
+   "Sälj efter tre månader om aktien inte längre är stark. Är den det behåller du tre månader till.",
    "Satsa lite på varje. Vinsten kommer från några få som stiger mycket."
   ],
   "chans_text": "Efter tre månader hade 58 % av de starka och 55 % av de svagare signalerna stigit. Så ungefär fyra av tio går back. 21 % av de starka steg minst 20 % och 10 % föll minst 20 %.",

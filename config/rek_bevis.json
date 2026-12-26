@@ -150,6 +150,20 @@
   },
   {
    "typ": "overraskar",
+   "rubrik": "Den som väntar på rea missar vinnarna",
+   "text": "En av fem långsiktiga aktier blev aldrig ett par procent billigare efter signalen. Just de gick 12,8 % bättre än börsen, de som blev billigare bara 2,6 %. Lägg gärna en lägre köporder, men köp ändå om den inte går in i tid.",
+   "staplar": [
+    2.6,
+    12.8
+   ],
+   "etiketter": [
+    "Blev billigare",
+    "Blev aldrig billigare"
+   ],
+   "enhet": "Mot snittet på ett år, åtta börser 2022–2026"
+  },
+  {
+   "typ": "overraskar",
    "rubrik": "Att sälja tidigt hjälper sällan",
    "text": "Att sälja när aktien fallit 15 % från toppen gav raketerna 1,7 % mot snittet, att vänta tiden ut 2,2 %. För mellannivån var det 1,4 % mot 2,3 %."
   },
@@ -215,6 +229,176 @@
    "ovrigt": 61.9
   }
  ],
+ "handla": {
+  "vanta": [
+   {
+    "lista": "lang",
+    "missade": 12.8,
+    "fyllda": 2.6,
+    "fylld_andel": 79.0,
+    "direkt": 4.8,
+    "order": 5.3,
+    "utan_reserv": 4.2
+   },
+   {
+    "lista": "medel",
+    "missade": 7.7,
+    "fyllda": -0.5,
+    "fylld_andel": 68.0,
+    "direkt": 2.2,
+    "order": 2.4,
+    "utan_reserv": 1.8
+   },
+   {
+    "lista": "kort",
+    "missade": 7.0,
+    "fyllda": -0.6,
+    "fylld_andel": 60.0,
+    "direkt": 2.4,
+    "order": 2.5,
+    "utan_reserv": 1.5
+   }
+  ],
+  "granser": [
+   {
+    "lista": "lang",
+    "under": 1.6,
+    "ovriga": 4.6,
+    "over": 5.3
+   },
+   {
+    "lista": "medel",
+    "under": 0.7,
+    "ovriga": 2.0,
+    "over": 1.9
+   },
+   {
+    "lista": "kort",
+    "under": 0.5,
+    "ovriga": 2.3,
+    "over": 2.5
+   }
+  ],
+  "stark": [
+   {
+    "lista": "lang",
+    "stark": 3.5,
+    "svag": -1.8,
+    "andel_stark": 0.39
+   },
+   {
+    "lista": "medel",
+    "stark": 2.2,
+    "svag": -0.8,
+    "andel_stark": 0.58
+   },
+   {
+    "lista": "kort",
+    "stark": 1.6,
+    "svag": -0.4,
+    "andel_stark": 0.78
+   }
+  ],
+  "broms": [
+   {
+    "lista": "lang",
+    "kostnad": 0.36,
+    "samsta_utan": -26.0,
+    "samsta_med": -18.0,
+    "utlost": 0.19
+   },
+   {
+    "lista": "medel",
+    "kostnad": -0.02,
+    "samsta_utan": -28.0,
+    "samsta_med": -24.0,
+    "utlost": 0.2
+   },
+   {
+    "lista": "kort",
+    "kostnad": 0.04,
+    "samsta_utan": -22.0,
+    "samsta_med": -21.0,
+    "utlost": 0.11
+   }
+  ],
+  "sakerhet": [
+   {
+    "klass": "Hög",
+    "forutsagt": 14.0,
+    "utfall": 15.0,
+    "antal": 120155
+   },
+   {
+    "klass": "Medel",
+    "forutsagt": 24.0,
+    "utfall": 28.0,
+    "antal": 76108
+   },
+   {
+    "klass": "Låg",
+    "forutsagt": 41.0,
+    "utfall": 41.0,
+    "antal": 66173
+   }
+  ],
+  "kurva": [
+   {
+    "forutsagt": 4.0,
+    "utfall": 3.0
+   },
+   {
+    "forutsagt": 8.0,
+    "utfall": 7.0
+   },
+   {
+    "forutsagt": 13.0,
+    "utfall": 12.0
+   },
+   {
+    "forutsagt": 17.0,
+    "utfall": 20.0
+   },
+   {
+    "forutsagt": 22.0,
+    "utfall": 26.0
+   },
+   {
+    "forutsagt": 27.0,
+    "utfall": 31.0
+   },
+   {
+    "forutsagt": 32.0,
+    "utfall": 35.0
+   },
+   {
+    "forutsagt": 37.0,
+    "utfall": 39.0
+   },
+   {
+    "forutsagt": 42.0,
+    "utfall": 42.0
+   },
+   {
+    "forutsagt": 47.0,
+    "utfall": 44.0
+   },
+   {
+    "forutsagt": 52.0,
+    "utfall": 48.0
+   },
+   {
+    "forutsagt": 57.0,
+    "utfall": 52.0
+   },
+   {
+    "forutsagt": 67.0,
+    "utfall": 58.0
+   }
+  ],
+  "krav": 11,
+  "klarade": 10
+ },
  "listor": {
   "lang": {
    "chans": {
@@ -289,6 +473,23 @@
      "Börsens snitt"
     ],
     "storsta_fall": -12.5
+   },
+   "sakerhet": {
+    "Hög": {
+     "antal": 3899,
+     "ras": 0.152,
+     "upp": 0.76
+    },
+    "Medel": {
+     "antal": 1884,
+     "ras": 0.271,
+     "upp": 0.684
+    },
+    "Låg": {
+     "antal": 465,
+     "ras": 0.404,
+     "upp": 0.589
+    }
    }
   },
   "medel": {
@@ -464,6 +665,23 @@
     "fall_2008": -65.1,
     "ar_battre": 19,
     "ar_antal": 24
+   },
+   "sakerhet": {
+    "Hög": {
+     "antal": 10265,
+     "ras": 0.143,
+     "upp": 0.66
+    },
+    "Medel": {
+     "antal": 11333,
+     "ras": 0.23,
+     "upp": 0.612
+    },
+    "Låg": {
+     "antal": 4598,
+     "ras": 0.32,
+     "upp": 0.572
+    }
    }
   },
   "kort": {
@@ -699,6 +917,23 @@
      "Största fall"
     ],
     "storsta_fall": -38.9
+   },
+   "sakerhet": {
+    "Hög": {
+     "antal": 1447,
+     "ras": 0.061,
+     "upp": 0.63
+    },
+    "Medel": {
+     "antal": 2539,
+     "ras": 0.109,
+     "upp": 0.603
+    },
+    "Låg": {
+     "antal": 1630,
+     "ras": 0.197,
+     "upp": 0.577
+    }
    }
   }
  }

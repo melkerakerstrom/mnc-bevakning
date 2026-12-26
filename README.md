@@ -71,8 +71,12 @@ delar följer samma mönster.
 **Rekommendationer:** under Köpläge finns en växel till Granskarens aktielistor (`motor/rekommendationer.py`, regler i
 `config/rek_*`). Den granskar runt 1 500 aktier på nio börser i Norden och Europa och ger tre listor: Långsiktigt,
 Mellannivå och Raketer, var och en med stämpel (höll / delvis bevisad), dom, chans och risk, köp, behåll och klara,
-hur sållningen gick och hur listan gått sedan start. Varje aktie öppnas i ett blad med varför, chansen, risk 1–5 och
-kontrollerna. Listorna är egna beräkningar på kurser och rapportsiffror och påverkar aldrig Motvikt eller
+hur sållningen gick och hur listan gått sedan start. Från version 1.2 har varje aktie en köpsignal (Köp nu, Köporder,
+Vänta eller För sent), ett ingångspris med köpzon (bra pris, betala högst, avstå under), hur länge man äger den, en
+säljdag med tre krav för att behålla längre, nödbroms och ett säkerhetsbetyg 0–100 (Hög, Medel, Låg). Varje aktie
+öppnas i ett blad med beslutet, en knapp till aktien hos Avanza, köpzonen, planen i ordning, säkerheten, säljdagen,
+varför, chansen, risk 1–5 och kontrollerna. Avsnittet "Så handlar du" förklarar signalerna och visar hur väl
+säkerhetsbetyget stämde i provet. Listorna är egna beräkningar på kurser och rapportsiffror och påverkar aldrig Motvikt eller
 modellportföljerna. Motorn kör dem en gång per svensk handelsdag efter 18.15 i en egen process under loopen
 (`python -m motor.kor rek`, reserv i kvällens registreringskörning). Den skriver krypterade `rek.json` och
 `rek_tillstand.json` samt `rek_status.json` på datagrenen; vid fel står gårdagens listor kvar. Växeln visas först när

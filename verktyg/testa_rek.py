@@ -39,18 +39,30 @@ for d in dagar:
         R.uppdatera(st, nu=NU[0])
         assert json.dumps(R.rena(st), sort_keys=True) == a, "andra körningen samma dag ändrade tillståndet"
 P = pd.DataFrame(st["poster"])
-print(P.groupby(["lista", "status"]).size().to_string())
+print(P.assign(skal=P.get("ut_skal")).fillna({"skal": ""}).groupby(["lista", "status", "skal"]).size().to_string())
 fel = 0
 for p in st["poster"]:
     if not p["kop_dag"]:
         continue
-    a = HEL.d["kurs"][p["s"]].A
-    a = a[a.index <= pd.Timestamp(p["uppd"])]
+    k = HEL.d["kurs"][p["s"]]
+    a, dag = k.A[k.index <= pd.Timestamp(p["uppd"])], pd.Timestamp(p["kop_dag"])
     assert pd.Timestamp(p["kop_dag"]) > pd.Timestamp(p["listad"]) and p["signal"] <= p["listad"], p
-    v = a.iloc[-1] / a[pd.Timestamp(p["kop_dag"])]
+    v = a.iloc[-1] / a[dag] * k.C[dag] / p["kop_kurs"]            # från köpordern till stängningen, sedan totalavkastningen
+    if p["lista"] != "kort":                                     # ordern gick in på en dag då kursen verkligen var där, eller på fönstrets sista dag
+        assert k.L[dag] <= p["kop_kurs"] * 1.001 or abs(p["kop_kurs"] / k.C[dag] - 1) < .002, p
+    if p["status"] == "avslutad" and "Nödbroms" in p["ut_skal"]:
+        fore = k.A[(k.index >= dag) & (k.index < pd.Timestamp(p["ut_dag"]))]
+        assert fore.iloc[-1] / a[dag] * k.C[dag] / p["kop_kurs"] <= .801, p
     fel += abs(v - p["v"]) > .002 * steg and print("avviker", p["s"], p["lista"], round(v, 4), round(p["v"], 4)) is None
 dub = P[P.status != "avslutad"].duplicated(["lista", "s"]).sum()
-hall = P[(P.status == "avslutad")].apply(lambda r: np.busday_count(r.kop_dag, r.ut_dag), axis=1)
+hall = P[(P.status == "avslutad") & P.kop_dag.notna()].apply(lambda r: np.busday_count(r.kop_dag, r.ut_dag), axis=1)
+snitt = {}
+for b in {R.universum().bors[p["s"]] for p in st["poster"] if p["kop_dag"]}:      # börsens snitt, räknat fristående ur rådatan
+    u = R.universum()
+    r = pd.DataFrame({x: k.A for x in u.index[u.bors == b] if (k := HEL.d["kurs"].get(x)) is not None}).sort_index()
+    snitt[b] = r.ffill(limit=5).pct_change(fill_method=None).clip(-.5, 1).mean(axis=1)
+diff = [p["b"] - (1 + snitt[R.universum().bors[p["s"]]].loc[pd.Timestamp(p["kop_dag"]):p["uppd"]].iloc[1:]).prod() for p in st["poster"] if p["kop_dag"]]
+print("börssnitt, bokfört minus fristående (alla aktier, även de minsta): medel", round(float(np.mean(diff)), 4), "max", round(float(np.max(np.abs(diff))), 4))
 print("avvikelser:", fel, "| dubbletter:", dub, "| veckodagar i avslutade:", hall.min() if len(hall) else None, hall.max() if len(hall) else None)
 for x in ut["listor"]:
     print(x["id"], x["tratt"], len(x["kop"]), len(x["hall"]), len(x["klara"]), x["uppfoljning"])

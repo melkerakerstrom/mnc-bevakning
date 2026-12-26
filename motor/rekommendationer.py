@@ -12,17 +12,24 @@ Varje körning går igenom samma sju steg:
   6 BESLUT    köp / vänta / behåll / klar, med skäl för varje aktie och skäl för dem som valdes bort
   7 FACIT     varje rekommendation följs mot börsens snitt. Går en lista klart sämre än provet pausar den sig själv.
 
-RAKET  (3 månader)   Stänger över högsta kursen på 252 dagar, stiger minst 4 % den dagen, omsätts minst 3 gånger medianen (63 d),
+RAKET  (från 3 mån)   Stänger över högsta kursen på 252 dagar, stiger minst 4 % den dagen, omsätts minst 3 gånger medianen (63 d),
                      bland de 30 % starkaste på 12 månader på sin börs, mindre än 50 % över 200-dagarssnittet. Bolaget ska gå med
                      vinst och höra till den bättre halvan i steg 4. Går att köpa i 10 handelsdagar så länge kursen inte ligger mer
-                     än 3 % under signaldagens. Säljs efter 63 handelsdagar.
+                     än 3 % under signaldagens.
 MEDEL  (6 månader)   Vid månadsskifte, Norden: minst två volymutbrott på 63 dagar, bland de 30 % starkaste på 12 månader, mindre än
                      50 % över 200-dagarssnittet, högst 10 % under årshögsta, bolaget går med vinst. Tio bästa, högst två per bransch.
                      Hålls 126 handelsdagar.
 LÅNG   (år)          Mars, juni, september, december: bland de 30 % bästa i steg 4, vinst, högst 20 % under årshögsta och i den
                      starkare halvan på 12 månader. Fem i Norden och fem i övriga Europa, en per bransch.
 
-Reglerna är låsta (rekommendationer/ i projektfilerna: FORREGISTRERING.md, TILLAGG1–3.md). Ändra dem inte utan ett nytt prov och
+KÖP     Raket: direkt, i 10 handelsdagar. Medel och lång: köporder 1,5 dagssvängningar under signalkursen, köp ändå på fönstrets sista dag
+        (21 och 42 handelsdagar). Aldrig mer än 15 % över signalkursen, aldrig långt under den (3, 10 och 5 %).
+ÄGA     63, 126 och 252 handelsdagar. Är aktien stark på säljdagen (bland de 30 % bästa på 12 månader på sin börs, högst 20 % under
+        årshögsta, över 200-dagarssnittet) behålls den 63, 126 och 126 dagar till, tills den varit med ett, två och tre år.
+SÄLJ    På säljdagen om den inte längre är stark. Medel och lång även om kursen stänger 20 % under köpkursen (nödbroms).
+SÄKERHET 0–100: 100 minus risken i procent att någon gång inom sex månader ligga minst 20 % under köpkursen, skattad ur svängningarna.
+
+Reglerna är låsta (rekommendationer/ i projektfilerna: FORREGISTRERING.md, TILLAGG1–5.md). Ändra dem inte utan ett nytt prov och
 ett nytt versionsnummer. Listorna är råd och påverkar aldrig modellportföljerna i Motvikt.
 """
 import argparse
@@ -45,16 +52,25 @@ except ImportError:  # körs fristående vid test
 
 ROT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SE = ZoneInfo("Europe/Stockholm")
-VERSION = "1.1"
+VERSION = "1.2"
 CHART = "https://query{}.finance.yahoo.com/v8/finance/chart/{}"
 FUND = "https://query{}.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{}"
 NORDEN = {"Stockholm", "Helsingfors", "Köpenhamn", "Oslo"}
 EURO = {"Helsingfors", "Frankfurt", "Paris", "Amsterdam", "Bryssel", "Milano"}
 LISTOR = ("lang", "medel", "kort")
-DAGAR = dict(kort=63, medel=126, lang=756)       # så länge följs en rekommendation
+DAGAR = dict(kort=63, medel=126, lang=252)       # första säljdagen, i handelsdagar efter köpet
+FORLANG = dict(kort=63, medel=126, lang=126)     # så länge till behålls en aktie som är stark på säljdagen
+MAX_FORLANG = dict(kort=3, medel=3, lang=4)
+INGANG = dict(kort=dict(rabatt=0, golv=.03, fonster=10), medel=dict(rabatt=1.5, golv=.10, fonster=21), lang=dict(rabatt=1.5, golv=.05, fonster=42))
+TAK = .15                                        # betala högst så mycket över signalkursen
+BROMS = .20                                      # nödbroms för medel och lång
+SAK = (0.658, 1.120, 0.435)                      # logit(risk) = a + b·ln(svängning 60 dagar) + c·ln(svängning 252 dagar)
+INSATS = dict(Hög=("Hel insats", 1), Medel=("Två tredjedels insats", 2 / 3), Låg=("Halv insats", 1 / 2))
+ANDEL = dict(kort=.02, medel=.05, lang=.05)      # hel insats: högst så stor del av sparpengarna i en aktie
 PROV = dict(kort=63, medel=126, lang=252)        # efter så många dagar jämförs den med provet
-FARSK = 10                                       # handelsdagar en raketsignal går att köpa
-SLACKT = -0.03                                   # så långt under signaldagens kurs är signalen släckt
+EJ_AVANZA = "Klarar mönstret, men går inte att köpa på Avanza."
+FARSK = INGANG["kort"]["fonster"]                # handelsdagar en raketsignal går att köpa
+SLACKT = -INGANG["kort"]["golv"]                 # så långt under signaldagens kurs är signalen släckt
 ANTAL = dict(medel=10, lang=5)                   # lang: per område
 LANG_MANADER = {3, 6, 9, 12}                     # ny långsiktig lista vid första körningen i dessa månader
 FINANS = {"Bank", "Försäkring", "Investeringar och betalningar", "Fastigheter"}
@@ -91,7 +107,7 @@ def _kurs(sym, range_="2y"):
     if r is None:
         return None
     adj = (r["indicators"].get("adjclose") or [{}])[0].get("adjclose") or q["close"]
-    d = pd.DataFrame({"C": q["close"], "A": adj, "V": q["volume"]}, index=ix).astype(float)
+    d = pd.DataFrame({"C": q["close"], "A": adj, "V": q["volume"], "L": q["low"]}, index=ix).astype(float)
     d = d[~d.index.duplicated(keep="last")].dropna(subset=["C"])
     return d[(d.C > 0) & (d.A > 0)]
 
@@ -154,23 +170,23 @@ class Kalla:
 
 
 def universum():
-    u = pd.read_csv(os.path.join(ROT, "config", "rek_universum.csv")).drop_duplicates("sym").set_index("sym")
-    if "avanza" in u:
-        u = u[u.avanza != 0]
-    return u
+    """Kolumnen avanza: 1 = går att köpa där, 0 = går inte (jämförs med men väljs aldrig), tom = inte kontrollerad."""
+    u = pd.read_csv(os.path.join(ROT, "config", "rek_universum.csv"), dtype=dict(avanza_id=str)).drop_duplicates("sym").set_index("sym")
+    return u.assign(**{k: np.nan for k in ("avanza", "avanza_id", "avanza_slug") if k not in u})
 
 
 # ----------------------------------------------------------------------------- 2–3 kurskoll och mönster
 def panel(kurser, syms):
     d = {s: kurser[s] for s in syms if s in kurser and len(kurser[s]) > 60}
     P = {x: pd.DataFrame({s: v[x] for s, v in d.items()}).sort_index() for x in "CAV"}
+    lag = pd.DataFrame({s: (v.L if "L" in v else v.C) / v.C for s, v in d.items()}).sort_index().clip(.6, 1)      # dagens lägsta mot stängningen
     n = P["C"].notna().sum(axis=1)
     kal = P["C"].index[(n > 0.5 * n.rolling(20, min_periods=1).median()) & (P["C"].index.dayofweek < 5)]
     A = P["A"].ffill(limit=5).reindex(kal)
     # felkurs som vänder nästa dag påverkar inte
     r = np.log(A).diff()
     fel = (r.abs() > 0.4) & ((r + r.shift(-1)).abs() < 0.15 * r.abs())
-    return P["C"].ffill(limit=5).reindex(kal), A.where(~fel).ffill(limit=5), P["V"].reindex(kal)
+    return P["C"].ffill(limit=5).reindex(kal), A.where(~fel).ffill(limit=5), P["V"].reindex(kal), lag.reindex(kal).fillna(1)
 
 
 def signaler(C, A, V, euro):
@@ -192,8 +208,12 @@ def signaler(C, A, V, euro):
     medel = U2 & (brk >= 2) & (rm2 >= 0.7) & (sma < 0.5) & (hi > 0.9)
     po = (rm2 + hi.where(U2).rank(axis=1, pct=True) + brk.where(U2).rank(axis=1, pct=True)) / 3
     vol = R.rolling(252, min_periods=120).std() * np.sqrt(252)
+    lr = np.log(A).diff()
+    lr = lr.where(lr.abs() < 1.5)
+    s60, s252 = lr.rolling(60, min_periods=45).std(), lr.rolling(252, min_periods=200).std()
+    r12 = (A / A.shift(252)).rank(axis=1, pct=True)
     snitt = (1 + R.where(U2.shift(1, fill_value=False)).clip(-0.5, 1).mean(axis=1).fillna(0)).cumprod()
-    return dict(R=R, VR=VR, m12=m12, rm=rm, rm2=rm2, sma=sma, hi=hi, raket=raket, brk=brk, medel=medel, po=po, vol=vol,
+    return dict(R=R, VR=VR, m12=m12, rm=rm, rm2=rm2, sma=sma, hi=hi, raket=raket, brk=brk, medel=medel, po=po, vol=vol, s60=s60, s252=s252, r12=r12,
                 snitt=snitt, A=A, C=C, oms=oms.rolling(63, min_periods=40).median())
 
 
@@ -428,11 +448,43 @@ def styrka_kort(p, B):
     return float(np.mean([_plats(pd.Series([p[a]]), q[b]).iloc[0] for a, b in (("dagsupp", "R"), ("volym", "VR"), ("rang", "rm"))]))
 
 
+def pengar(x, valuta):
+    """Pris i text, med så många decimaler som handeln brukar ha."""
+    return tal(x, 0 if x >= 100 and abs(x - round(x)) < 1e-6 or x >= 1000 else 1 if x >= 200 else 2 if x >= 1 else 3) + "\u00a0" + dict(SEK="kr", NOK="norska kr", DKK="danska kr", EUR="euro").get(valuta, valuta)
+
+
+def jamnt(x, at=np.floor):
+    """Tre gällande siffror (29,88 blir 29,80), så att priset går att lägga i en köporder på börsen."""
+    e = 10.0 ** (np.floor(np.log10(x)) - 2)
+    return float(round(at(x / e + (-1e-9 if at is np.ceil else 1e-9)) * e, 6))
+
+
+def sakerhet(s60, s252):
+    """0–100: så många av hundra liknande aktier slapp falla 20 % under köpkursen inom sex månader."""
+    if not np.isfinite(s60):
+        return None
+    v = [np.log(np.clip(x * np.sqrt(252), .08, 1.5)) for x in (s60, s252 if np.isfinite(s252) else s60)]
+    poang = round(100 / (1 + np.exp(SAK[0] + SAK[1] * v[0] + SAK[2] * v[1])))
+    return dict(poang=poang, klass="Hög" if poang >= 80 else "Medel" if poang >= 70 else "Låg")
+
+
+def stark(m, s, t):
+    """Kontrollen på säljdagen: tre krav, alla ska vara uppfyllda."""
+    r, h, o = (float(m[k].at[t, s]) for k in ("r12", "hi", "sma"))
+    return [dict(ok=bool(r >= .7), text=f"Starkare än {tal(100 * r)} % av börsen på ett år (kravet är 70 %)" if np.isfinite(r) else "För kort historik för att jämföra ett år bakåt"),
+            dict(ok=bool(h > .8), text=f"{proc(1 - h)} under årets högsta kurs (högst 20 % tillåts)" if h < .995 else "På årets högsta kurs"),
+            dict(ok=bool(o > 0), text=f"{proc(abs(o))} {'över' if o > 0 else 'under'} snittkursen för 200 dagar" + ("" if o > 0 else " (ska vara över)"))]
+
+
 # ----------------------------------------------------------------------------- 6 beslut
 class Granskning:
     def __init__(self, u, kalla, st, nu):
         self.u, self.k, self.st, self.nu = u, kalla, st, nu
+        self.ej_avanza = set(u.index[u.avanza == 0])
         self.B, self.mat, self.fel, self.bort, self.tratt = _json("rek_bevis.json"), {}, [], {x: [] for x in LISTOR}, {}
+        if st.get("version") != VERSION and not any(p.get("kop_dag") for p in st.get("poster", [])):
+            st.clear()                                           # nya regler innan något har köpts: börja om från början
+        st["version"] = VERSION
         st.setdefault("poster", [])
         st.setdefault("start", str(nu.date()))
         self.akt = {(p["lista"], p["s"]): p for p in st["poster"] if p["status"] != "avslutad"}
@@ -442,21 +494,21 @@ class Granskning:
         kurser = self.k.kurser(self.u.index)
         ra = {}
         for b, g in self.u.groupby("bors"):
-            C, A, V = panel(kurser, list(g.index))
+            C, A, V, L = panel(kurser, list(g.index))
             if len(C) < 260 or C.shape[1] < 15:
                 self.fel.append(f"{b}: för få kurser")
                 continue
             if C.index[-1].date() == self.nu.date() and self.nu.hour < 18:      # dagens ofärdiga stapel räknas inte
-                C, A, V = C.iloc[:-1], A.iloc[:-1], V.iloc[:-1]
-            ra[b] = (C, A, V)
-        self.idag = max(C.index[-1] for C, _, _ in ra.values())
+                C, A, V, L = C.iloc[:-1], A.iloc[:-1], V.iloc[:-1], L.iloc[:-1]
+            ra[b] = (C, A, V, L)
+        self.idag = max(x[0].index[-1] for x in ra.values())
         self.vantar = {}
-        for b, (C, A, V) in ra.items():
+        for b, (C, A, V, L) in ra.items():
             h = hal(b, C, V, pd.bdate_range(self.idag - pd.Timedelta(days=16), self.idag), self.k)
             if h:
                 self.vantar[b] = str(h[0].date())
                 self.fel.append(f"{b}: dagskurser saknas för {', '.join(str(t.date()) for t in h)}, inga nya köp därifrån")
-            self.mat[b] = signaler(C, A, V, b in EURO)
+            self.mat[b] = dict(signaler(C, A, V, b in EURO), lag=L)
         self.antal = dict(universum=len(self.u), kurser=sum(m["C"].shape[1] for m in self.mat.values()),
                           handlas=int(sum((m["oms"].iloc[-1] > (1e5 if b in EURO else 1e6)).sum() for b, m in self.mat.items())))
 
@@ -469,6 +521,7 @@ class Granskning:
             p.update(fornyad=str(signal)[:10], **x)
             if p.get("kop_dag"):
                 p["salj_senast"] = max(p["salj_senast"], handelsdag(signal, DAGAR[lista], self.u.bors[s]))
+                p.pop("salj_nu", None) if p.get("salj_nu", {}).get("typ") == "tid" else None
             return
         p = dict(lista=lista, s=s, signal=str(signal)[:10], listad=str(self.nu.date()), status="ny", kop_dag=None, v=1.0, b=1.0, **x)
         self.akt[(lista, s)] = p
@@ -526,6 +579,8 @@ class Granskning:
                 self.valj_bort("kort", s, "Väntar på fullständiga kurser från börsen.", **x)
             elif kurskoll(s, m, tim, t) is False:
                 self.valj_bort("kort", s, "Kursen gick inte att bekräfta i en andra kursserie.", **x)
+            elif s in self.ej_avanza:
+                self.valj_bort("kort", s, EJ_AVANZA, **x)
             elif not ok:
                 self.valj_bort("kort", s, txt, **x)
             elif c.iloc[-1] / c[t] - 1 < SLACKT:
@@ -555,6 +610,9 @@ class Granskning:
             self.valj_bort("medel", s, "Kursen gick inte att bekräfta i en andra kursserie.")
             P.pop(s)
         monster, bol = len(P), self.siffror(P)
+        for s in self.ej_avanza & set(P):
+            self.valj_bort("medel", s, EJ_AVANZA)
+            P.pop(s)
         po = pd.Series({s: x[0] for s, x in P.items() if s in bol.index and bol.vinst[s] > 0}, dtype=float)
         val = valj(po, self.u.bg.to_dict(), ANTAL["medel"])
         for s in val:
@@ -581,7 +639,9 @@ class Granskning:
         bra = t[(t.vinst > 0) & (t.rang > .7)]
         med = bra[(bra.hi > .8) & (bra.rm >= .5)]
         tim, val, vantar = self.k.tim(med.sort_values("poang", ascending=False).index[:60]), [], []
-        nej = {s for s in tim if kurskoll(s, self.mat[self.u.bors[s]], tim) is False}
+        nej = {s for s in tim if kurskoll(s, self.mat[self.u.bors[s]], tim) is False} | self.ej_avanza
+        for s in [s for s in med.sort_values("poang", ascending=False).index[:20] if s in self.ej_avanza]:
+            self.valj_bort("lang", s, EJ_AVANZA)
         for o in ("Norden", "Europa"):
             val += valj(med.poang[(med.omr == o) & ~med.index.isin(nej)], self.u.bg.to_dict(), ANTAL["lang"], 1)
         for s in bra.drop(med.index).sort_values("poang", ascending=False).index[:8]:
@@ -596,33 +656,65 @@ class Granskning:
                        lang_tratt=[["Bolag med färska rapporter", len(t)], ["Vinst och bland de 30 % bästa", len(bra)], ["Kursen har medvind", len(med)],
                                    ["Rekommenderas", len(val)]])
 
+    def ingang(self, p):
+        """Priserna för den senaste signalen, omräknade för utdelningar och splittar sedan dess."""
+        s, l = p["s"], p["lista"]
+        b, g = self.u.bors[s], INGANG[l]
+        m = self.mat[b]
+        c, a = m["C"][s].dropna(), m["A"][s].dropna()
+        t = a.index[a.index <= pd.Timestamp(p.get("fornyad", p["signal"]))][-1]
+        sig, s60 = float(c.iloc[-1] * a[t] / a.iloc[-1]), float(m["s60"].at[t, s])
+        rabatt = min(g["rabatt"] * s60, .6 * g["golv"]) if np.isfinite(s60) else 0
+        return dict(signal_kurs=sig, signal_dag=str(t.date()), bra_pris=jamnt(sig * (1 - rabatt)), hogst=jamnt(sig * (1 + TAK)), lagst=jamnt(sig * (1 - g["golv"]), np.ceil),
+                    kop_senast=handelsdag(t, g["fonster"], b))
+
     # -- steg 7
     def folj_upp(self):
-        """Köps på stängningen första handelsdagen efter att aktien kom på listan. Totalavkastning mot börsens snitt (likaviktat)."""
+        """Följer varje råd precis som planen säger, dag för dag. Totalavkastning mot börsens snitt (likaviktat).
+        Raketer köps på stängningen dagen efter att de kom på listan. Övriga när kursen når ordern, annars på stängningen köpfönstrets sista dag."""
         for p in self.st["poster"]:
-            s = p["s"]
+            s, l = p["s"], p["lista"]
             if p["status"] == "avslutad" or s not in self.u.index or self.u.bors[s] not in self.mat or s not in self.mat[self.u.bors[s]]["A"]:
                 continue
-            m = self.mat[self.u.bors[s]]
+            bors = self.u.bors[s]
+            m = self.mat[bors]
             a, sn = m["A"][s].dropna(), m["snitt"]
-            if not p["kop_dag"]:
-                e = a.index[a.index > pd.Timestamp(p["listad"])]
-                if not len(e):
+            for t in a.index[a.index > pd.Timestamp(p.get("uppd") or p.get("sett") or p["listad"])]:
+                i = a.index.get_loc(t)
+                if not p["kop_dag"]:
+                    q, k = self.ingang(p), float(m["C"][s].dropna().iloc[-1] / a.iloc[-1])      # k: från justerad kurs till dagens priser
+                    slut, lag = k * a.iloc[i], k * a.iloc[i] * m["lag"].at[t, s]
+                    pris = slut if l == "kort" else q["bra_pris"] if lag <= q["bra_pris"] else slut if str(t.date()) >= q["kop_senast"] else None
+                    p["sett"] = str(t.date())
+                    if pris is None:
+                        continue
+                    if pris == slut and l != "kort" and not q["lagst"] <= slut <= q["hogst"]:
+                        p.update(status="avslutad", ut_dag=str(t.date()), ut_skal="Köptes aldrig, kursen låg utanför gränserna.")
+                        break
+                    d = float(m["C"].at[t, s] / slut)                # tillbaka till den dagens priser
+                    p.update(kop_dag=str(t.date()), kop_kurs=pris * d, uppd=str(t.date()), status="aktiv", v=float(slut / pris), salj_senast=handelsdag(t, DAGAR[l], bors),
+                             sakerhet_kop=(sakerhet(float(m["s60"].at[t, s]), float(m["s252"].at[t, s])) or {}).get("poang"))
                     continue
-                p.update(kop_dag=str(e[0].date()), kop_kurs=float(m["C"].at[e[0], s]), uppd=str(e[0].date()), status="aktiv",
-                         salj_senast=handelsdag(e[0], DAGAR[p["lista"]], self.u.bors[s]))
-            slut = pd.Timestamp(p["salj_senast"])
-            t0, t1 = pd.Timestamp(p["uppd"]), a.index[a.index <= min(a.index[-1], slut)][-1]
-            if t1 > t0 and t0 in a.index:
-                p["v"] *= float(a[t1] / a[t0])
-                p["b"] *= float(sn[t1] / sn[t0])
-                p["uppd"] = str(t1.date())
-            if "prov" not in p and str(t1.date()) >= handelsdag(p["kop_dag"], PROV[p["lista"]], self.u.bors[s]):
-                p["prov"] = p["v"] - p["b"]
-            if a.index[-1] >= slut:
-                p.update(status="avslutad", ut_dag=p["uppd"], ut_skal="Tiden är ute.")
-            elif (m["C"].index > a.index[-1]).sum() > 10:
-                p.update(status="avslutad", ut_dag=p["uppd"], ut_skal="Aktien handlas inte längre.")
+                p["v"] *= float(a.iloc[i] / a.iloc[i - 1])
+                p["b"] *= float(sn[t] / sn[a.index[i - 1]])
+                p["uppd"] = str(t.date())
+                if "prov" not in p and p["uppd"] >= handelsdag(p["kop_dag"], PROV[l], bors):
+                    p["prov"] = p["v"] - p["b"]
+                if p.get("salj_nu") and p["uppd"] >= p["salj_nu"]["dag"]:
+                    p.setdefault("prov", p["v"] - p["b"])
+                    p.update(status="avslutad", ut_dag=p["uppd"], ut_skal=p["salj_nu"]["skal"])
+                    break
+                imorgon = handelsdag(t, 1, bors)
+                if l != "kort" and p["v"] <= 1 - BROMS and p.get("salj_nu", {}).get("typ") != "broms":
+                    p["salj_nu"] = dict(typ="broms", dag=imorgon, skal=f"Nödbromsen: kursen föll {proc(1 - p['v'])} under köpkursen.")
+                elif not p.get("salj_nu") and imorgon >= p["salj_senast"]:
+                    n, krav = p.get("forlangd", 0), stark(m, s, t)
+                    if n < MAX_FORLANG[l] and all(x["ok"] for x in krav):
+                        p.update(forlangd=n + 1, salj_senast=handelsdag(p["salj_senast"], FORLANG[l], bors))
+                    else:
+                        p["salj_nu"] = dict(typ="tid", dag=imorgon, skal="Säljdagen kom och aktien var inte längre stark." if n < MAX_FORLANG[l] else "Längsta tiden är ute.")
+            if p["status"] != "avslutad" and (m["C"].index > a.index[-1]).sum() > 10:
+                p.update(status="avslutad", ut_dag=p.get("uppd"), ut_skal="Aktien handlas inte längre.")
 
     def facit(self, lista):
         """Går rekommendationerna som i provet? Minst 20 färdiga krävs. Affärerna överlappar, så bara hälften räknas som oberoende."""
@@ -633,6 +725,64 @@ class Granskning:
             z = (np.mean(x) - f["snitt"]) / (f["spridning"] / np.sqrt(len(x) / 2))
             ut.update(z=round(float(z), 2), status="under_plan" if z < -1.64 else "enligt_plan")
         return ut
+
+    def plan(self, p, x):
+        """Köpsignal, ingångspris, ägartid, säljplan och säkerhet för en aktie, som siffror och som färdiga meningar."""
+        s, l, bors, val = p["s"], p["lista"], x["bors"], x["valuta"]
+        m, nu, i = self.mat[bors], x["kurs"], self.ingang(p)
+        t, imorgon, kr = m["A"][s].dropna().index[-1], handelsdag(self.idag, 1, bors), lambda v: pengar(v, val)
+        sista = i["kop_senast"]
+        # köpsignal
+        if imorgon > sista:
+            tr = dict(lage="stangd", rubrik="Köpläget är över", text=f"Sista köpdagen var {_dag(sista)}. Vänta på nästa signal.")
+        elif nu > i["hogst"]:
+            tr = dict(lage="vanta", rubrik="Vänta, för dyr", text=f"Kursen har stigit mer än {proc(TAK)} sedan signalen. Köp bara om den kommer ner under {kr(i['hogst'])} senast {_dag(sista)}.")
+        elif nu < i["lagst"]:
+            tr = dict(lage="vanta", rubrik="Vänta, har fallit för mycket", text=f"Kursen är {proc(1 - nu / i['signal_kurs'])} under signalkursen. Då har läget oftast försvagats. Köp bara om den åter är över {kr(i['lagst'])} senast {_dag(sista)}.")
+        elif l == "kort":
+            tr = dict(lage="kop", rubrik="Köp nu", text=f"Köp {_dag(imorgon)} när börsen öppnat. " + (f"Dagens kurs är redan ett bra pris, {kr(i['bra_pris'])} eller lägre." if nu <= i["bra_pris"] else
+                                                        f"Bra pris är {kr(i['bra_pris'])} eller lägre, men vänta inte på det: raketer som aldrig blev billigare steg mest."))
+        elif nu <= i["bra_pris"]:
+            tr = dict(lage="kop", rubrik="Köp nu", text=f"Kursen har kommit ner till ett bra pris. Köp {_dag(imorgon)}, för högst {kr(i['bra_pris'])}.")
+        elif imorgon == sista:
+            tr = dict(lage="kop", rubrik="Köp nu", text=f"Sista köpdagen är {_dag(sista)}. Köp till dagens kurs, för högst {kr(i['hogst'])}.")
+        else:
+            tr = dict(lage="nara", rubrik=f"Lägg köporder på {kr(i['bra_pris'])}", text=f"Lägg en köporder på {kr(i['bra_pris'])}, {proc(1 - i['bra_pris'] / nu, 1)} under dagens kurs. Har den inte gått in senast {_dag(sista)}, köp då till dagens kurs om den är högst {kr(i['hogst'])}.")
+        tr["avstand_pct"] = i["bra_pris"] / nu - 1
+        i.update(valuta=val, text=f"Bra pris: {kr(i['bra_pris'])}. Betala aldrig mer än {kr(i['hogst'])}. Under {kr(i['lagst'])} avstår du.")
+        # ägartid
+        agd = bool(p["kop_dag"])
+        till, n = p["salj_senast"] if agd else handelsdag(imorgon, DAGAR[l], bors), p.get("forlangd", 0)
+        lang, mer, tak = dict(kort=("omkring 3 månader", "3 månader", "ett år"), medel=("omkring 6 månader", "6 månader", "två år"), lang=("minst ett år", "ett halvår", "tre år"))[l]
+        innehav = dict(dagar=DAGAR[l], forlang_dagar=FORLANG[l], till_datum=till, forlangd=n,
+                       text=f"Äg i {lang}, till {_dag(till)} {till[:4]}. Är aktien fortfarande stark då behåller du den {mer} till, som längst i {tak}.")
+        if n:
+            innehav["text"] = f"Var stark på säljdagen och behålls därför till {_dag(till)} {till[:4]}. Som längst i {tak}."
+        # sälj
+        krav = stark(m, s, t)
+        ok, sn = sum(k["ok"] for k in krav), p.get("salj_nu")
+        broms = None if l == "kort" else (1 - BROMS) * (nu / p["v"] if agd else i["bra_pris"] if tr["lage"] == "nara" else nu)
+        broms = broms and jamnt(broms)
+        kvar = int(np.busday_count(imorgon, till)) if agd else None
+        if sn:
+            sa = dict(lage="salj", rubrik="Sälj", text=f"Sälj {_dag(imorgon)}. {sn['skal']}")
+        elif agd and kvar <= 10 and ok < 3:
+            sa = dict(lage="snart", rubrik="Säljdagen närmar sig", text=f"Säljdag {_dag(till)}. Som det ser ut nu ska aktien säljas då, för den klarar bara {ok} av 3 krav.")
+        elif agd:
+            sa = dict(lage="behall", rubrik="Behåll", text=f"Nästa beslut {_dag(till)} {till[:4]}. " + ("Klarar alla tre kraven för att behållas längre." if ok == 3 else f"Klarar just nu {ok} av 3 krav för att behållas längre."))
+        else:
+            sa = dict(lage="ej_kopt", rubrik=f"Säljdag {_dag(till)} {till[:4]}", text="Behåll den på säljdagen om den då är bland börsens 30 % starkaste, högst 20 % under årets högsta och över snittkursen för 200 dagar. Annars säljer du.".replace(" %", "\u00a0%"))
+        sa.update(datum=till, broms=broms, krav=krav, klarar=ok, dagar_kvar=kvar, broms_text=None if broms is None else f"Nödbroms: stänger kursen under {kr(broms)} ({proc(BROMS)} under köpkursen) säljer du dagen efter.")
+        # säkerhet
+        sk = sakerhet(float(m["s60"].at[t, s]), float(m["s252"].at[t, s]))
+        if sk:
+            f, h = INSATS[sk["klass"]], self.B["listor"][l]["sakerhet"][sk["klass"]]
+            sk.update(vid_kop=p.get("sakerhet_kop"), risk_pct=100 - sk["poang"], insats=f[0], insats_andel=round(f[1], 2), max_andel=round(ANDEL[l] * f[1] * 200) / 200, historik=h,
+                      text=f"Av 100 aktier som svänger lika mycket föll {100 - sk['poang']} någon gång minst {proc(.2)} under köpkursen inom sex månader.")
+        plan = [dict(steg="Köp", text=tr["text"]),
+                dict(steg="Hur mycket", text=f"{sk['insats']}: högst {proc(sk['max_andel'], 0 if round(100 * sk['max_andel'], 1) % 1 == 0 else 1)} av sparpengarna, eftersom säkerheten är {sk['klass'].lower()}." if sk else "Halv insats, historiken är för kort för ett säkerhetsbetyg."),
+                dict(steg="Äg", text=innehav["text"]), dict(steg="Sälj", text=sa["text"] + (" " + sa["broms_text"] if broms else " Ingen nödbroms: på raketer hjälpte den knappt."))]
+        return dict(ingang=i, trigger=tr, innehav=innehav, salj=sa, sakerhet=sk, plan=plan, kop_senast=sista, salj_senast=till)
 
     # -- utdata
     def aktie(self, p):
@@ -646,17 +796,19 @@ class Granskning:
                  dag=float(a.iloc[-1] / a.iloc[-2] - 1), man1=float(a.iloc[-1] / a.iloc[-22] - 1), ar1=ar1, under_topp=float(1 - m["hi"][s].iloc[-1]),
                  risk=dict(risktext(vol), fall=round(fall, 3)), kurva=[round(float(v / ar.iloc[0] * 100), 1) for v in ar.iloc[::-5].iloc[::-1]],
                  signal=p["signal"], listad=p["listad"], status=p["status"], kop_dag=p["kop_dag"], kop_kurs=p.get("kop_kurs"),
-                 salj_senast=p.get("salj_senast") or handelsdag(p["listad"], DAGAR[l] + 1, u.bors), avk=p["v"] - 1 if p["kop_dag"] else None,
-                 snitt=p["b"] - 1 if p["kop_dag"] else None)
+                 avk=p["v"] - 1 if p["kop_dag"] else None, snitt=p["b"] - 1 if p["kop_dag"] else None)
+        x.update(self.plan(p, x))
+        x.update(avanza=None if pd.isna(u.avanza) else bool(u.avanza), avanza_lank=f"https://www.avanza.se/aktier/om-aktien.html/{u.avanza_id}/{u.avanza_slug}"
+                 if u.avanza == 1 and isinstance(u.avanza_id, str) else None)
         plats = tal(max(1, np.ceil(100 - 100 * p["rang"]))) if l != "lang" else None
         if l == "kort":
             st = styrka_kort(p, self.B["listor"]["kort"])
             niva = int(np.searchsorted(self.B["listor"]["kort"]["granser"], st))
             x.update(styrka=round(100 * st), styrka_text=("Svagare signal", "Vanlig signal", "Stark signal")[niva],
-                     chans=self.B["listor"]["kort"]["chans"][("svag", "vanlig", "stark")[niva]], kop_senast=handelsdag(p["signal"], FARSK, u.bors),
+                     chans=self.B["listor"]["kort"]["chans"][("svag", "vanlig", "stark")[niva]],
                      varfor=[f"Steg {proc(p['dagsupp'])} på en dag ({_dag(p['signal'])}), med {tal(p['volym'])} gånger så mycket handel som vanligt.",
                              "Stängde samma dag över sin högsta kurs på ett år.", f"Upp {proc(ar1)} på ett år och hör till de {plats} % starkaste på börsen."])
-            sedan = float(c.iloc[-1] / p["sig_kurs"] - 1)
+            sedan = float(c.iloc[-1] / x["ingang"]["signal_kurs"] - 1)
             lage = dict(steg="Signalen", utfall="ok" if sedan >= SLACKT else "varning",
                         text=f"Kursen är {proc(abs(sedan), 1)} {'över' if sedan >= 0 else 'under'} signaldagens.")
         elif l == "medel":
@@ -668,7 +820,7 @@ class Granskning:
             lage = dict(steg="Mönstret", utfall="ok" if hi > .8 else "varning", text=f"Kursen är {proc(1 - hi)} under sin högsta på ett år." if hi < .995 else "Kursen är på sin högsta nivå på ett år.")
         else:
             x.update(styrka=round(100 * p["rang"]), chans=self.B["listor"]["lang"]["chans"][omrade(u.bors)], varfor=p["skal"], delar=p["delar"], pe=p["pe"],
-                     mcap=p["mcap"], rapport=p["rapport"], granskas=handelsdag(p["kop_dag"] or p["listad"], PROV["lang"], u.bors))
+                     mcap=p["mcap"], rapport=p["rapport"], granskas=x["salj_senast"])
             hi = 1 - x["under_topp"]
             lage = dict(steg="Medvind", utfall="ok" if hi > .8 else "varning", text=f"{'Upp' if ar1 >= 0 else 'Ner'} {proc(abs(ar1))} på ett år, {'på toppen' if hi > .995 else proc(1 - hi) + ' under toppen'}. Starkare än {tal(100 * p['starkare'])} % av aktierna på sin börs när den valdes.")
         k = kurskoll(s, m, self.tim)
@@ -692,14 +844,10 @@ class Granskning:
             kop, hall, f = [], [], self.facit(l)
             for p in (p for p in levande if p["lista"] == l):
                 x = self.aktie(p)
-                if l == "kort":
-                    fardig = handelsdag(self.idag, 1, x["bors"]) <= x["kop_senast"] and x["kontroller"][1]["utfall"] == "ok"
-                else:
-                    fardig = p["s"] in self.st.get(l + "_val", [])
+                fardig = x["trigger"]["lage"] in ("kop", "nara") and (l == "kort" or p["s"] in self.st.get(l + "_val", [])) and not p.get("salj_nu")
                 fardig = fardig and x["kontroller"][0]["text"][:10] != "Dagskurs o" and f["status"] != "under_plan"
-                x["rad"] = ("Köp senast " + _dag(x["kop_senast"]) if l == "kort" else "Går att köpa") if fardig else (
-                    f"Behåll till {_dag(x['salj_senast'])}" if l != "lang" else f"Behåll. Ny granskning {_dag(x['granskas'])}") if p["kop_dag"] else "Vänta"
-                x["beslut"] = "kop" if fardig else "behall" if p["kop_dag"] else "vanta"
+                x["beslut"] = "kop" if fardig else "salj" if p.get("salj_nu") else "behall" if p["kop_dag"] else "vanta"
+                x["rad"] = dict(kop=x["trigger"]["rubrik"], salj=x["salj"]["rubrik"], behall=f"Behåll till {_dag(x['salj_senast'])}", vanta=x["trigger"]["rubrik"])[x["beslut"]]
                 (kop if fardig else hall).append(x)
             kop.sort(key=lambda x: x["styrka"], reverse=True)
             hall.sort(key=lambda x: x["listad"], reverse=True)
@@ -714,9 +862,16 @@ class Granskning:
             tr = self.tratt.get(l) or self.st.get(l + "_tratt") or []
             listor.append(dict(T[l], id=l, bevis=self.B["listor"][l]["bevis"], tratt=(tr + [["Rekommenderas nu", len(kop)]]) if l == "kort" else tr, kop=kop, hall=hall,
                                bortvalda=self.bort[l], klara=klara[-40:], uppfoljning=uf, uppdaterad=self.st.get(l + "_dag", str(self.nu.date()))))
+        alla = {x["s"]: x["sakerhet"]["poang"] for y in listor for x in y["kop"] if x["sakerhet"]}
+        for x in (x for y in listor for x in y["kop"] if x["sakerhet"]):
+            fler = [T[y["id"]]["namn"] for y in listor for z in y["kop"] if z["s"] == x["s"] and z is not x]
+            x["aven_pa"] = fler
+            if fler:
+                x["plan"].append(dict(steg="Obs", text=f"{x['namn']} står även på listan {' och '.join(fler)}, som har en egen plan. Köp den bara en gång och följ planen för listan du köpte från."))
+            x["sakerhet"].update(rang=1 + sum(v > alla[x["s"]] for v in alla.values()), av=len(alla))
         return dict(version=VERSION, skapad=self.nu.strftime("%Y-%m-%d %H:%M"), kurser_till=str(self.idag.date()), start=self.st["start"],
                     korning=dict(self.antal, sekunder=round(sek, 1), jamforda_bolag=sum(x["antal"] for x in self.st["matris"].values()), anmarkningar=self.fel),
-                    laget=self.laget(), allmant=T["allmant"], nycklar=self.B["nycklar"], teman=self.teman(T), listor=listor)
+                    laget=self.laget(), allmant=T["allmant"], handla=dict(T["handla"], bevis=self.B["handla"]), nycklar=self.B["nycklar"], teman=self.teman(T), listor=listor)
 
     def laget(self):
         """Hur breda uppgångarna är just nu. Bakgrund, styr inga köp (att avstå i svag marknad gav inget i provet)."""

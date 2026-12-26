@@ -18,6 +18,7 @@ GE, GR, VF = [pd.read_csv(os.path.join(D, f)) for f in ("test_granska_eu.csv", "
 K, K2, KL = [pd.read_parquet(os.path.join(D, f)) for f in ("kurvor_slut2.parquet", "kurvor_slut.parquet", "kurvor_lang2.parquet")]
 UT = pd.read_parquet(os.path.join(D, "utgang.parquet"))
 LC = j("lang_chans.json")
+P5 = j("prov5.json")                   # köpsignal, ägartid, säljregler och säkerhet: N = Norden (där reglerna togs fram), E = åtta nya börser
 
 
 def t(x, d=0, tecken=False):
@@ -77,6 +78,26 @@ lang["bevis"] = dict(
            ["USA 2018–2026, utan kravet på medvind", p(o("LÅNG USA topp 10 2018-2026")["ar"], 1), p(o("SPY 2018-2026")["ar"], 1) + " (indexfond)"]],
     kolumner=["Per år", "Listan", "Börsens snitt"], storsta_fall=m("LÅNG 5+5 2024-2026")["fall"])
 
+# --------------------------------------------------------------------------- så handlar man: beviset för köp, ägartid, sälj och säkerhet
+LN = (("lang", "LANG"), ("medel", "MEDEL"), ("kort", "KORT"))
+pc = lambda x, d=1: round(100 * float(x), d)  # noqa: E731
+for k, K_ in LN:
+    q = {}
+    for kl in ("Hög", "Medel", "Låg"):
+        d = [P5[w][K_]["klass"][kl] for w in "NE"]
+        n = sum(x["n"] for x in d)
+        q[kl] = dict(antal=n, **{a: round(sum(x[a] * x["n"] for x in d) / n, 3) for a in ("ras", "upp")})
+    dict(lang=lang, medel=medel, kort=kort)[k]["sakerhet"] = q
+vikt = lambda K_, f: sum(f(P5[w][K_]) * P5[w][K_]["n"] for w in "NE") / sum(P5[w][K_]["n"] for w in "NE")  # noqa: E731
+HANDLA = dict(
+    vanta=[dict(lista=k, missade=pc(P5["E"][K_]["missade"]), fyllda=pc(P5["E"][K_]["fyllda"]), fylld_andel=pc(P5["E"][K_]["fylld"], 0), direkt=pc(P5["E"][K_]["direkt"]), order=pc(P5["E"][K_]["direkt"] + P5["E"][K_]["A2"][0]),
+                utan_reserv=pc(P5["E"][K_]["direkt"] + P5["E"][K_]["A1"][0])) for k, K_ in LN],
+    granser=[dict(lista=k, under=pc(P5["E"][K_]["A3"][0]), ovriga=pc(P5["E"][K_]["A3"][1]), over=pc(P5["E"][K_]["A4"][0])) for k, K_ in LN],
+    stark=[dict(lista=k, stark=pc(P5["E"][K_]["B1"][0]), svag=pc(P5["E"][K_]["B1"][1]), andel_stark=round(P5["E"][K_]["B1"][3], 2)) for k, K_ in LN],
+    broms=[dict(lista=k, kostnad=pc(P5["E"][K_]["B4"][0], 2), samsta_utan=pc(P5["E"][K_]["B4"][1], 0), samsta_med=pc(P5["E"][K_]["B4"][2], 0), utlost=round(P5["E"][K_]["B4"][3], 2)) for k, K_ in LN],
+    sakerhet=[dict(klass=k, forutsagt=pc(P5["E"]["C2"][k][0], 0), utfall=pc(P5["E"]["C2"][k][1], 0), antal=P5["E"]["C2"][k][2]) for k in ("Hög", "Medel", "Låg")],
+    kurva=[dict(forutsagt=pc(a[0], 0), utfall=pc(a[1], 0)) for a in P5["E"]["kurva"].values()], krav=11, klarade=10)
+
 # --------------------------------------------------------------------------- nycklarna
 f = lambda k, i, per="alla": NY[k][per]["femtedelar"][i]  # noqa: E731
 u = lambda k, vem: NY[k]["alla"][vem]  # noqa: E731
@@ -100,6 +121,8 @@ N = [
     dict(typ="sanker", rubrik="Svaga bolag rasar oftare", text=f"Bland europeiska bolag med de sämsta siffrorna föll {p(ge('  sämsta femtedel', 252, 'ned20'))} minst en femtedel på ett år. Bland de bästa med medvind var det {p(ge('3 LÅNG med medvind', 252, 'ned20'), 1)}.",
          staplar=[round(ge(x, 252, "ned20"), 1) for x in ("  sämsta femtedel", "  alla", "3 LÅNG med medvind")], etiketter=["Svaga bolag", "Bra med medvind"], enhet="Andel som föll minst 20 % på ett år, åtta börser 2022–2026", neutral=True),
     dict(typ="overraskar", rubrik="Snabb tillväxt räcker inte", text=f"Bolag som växt snabbast i USA gick {p(f('usa_tillvaxt_756', 4, 'fore2018'), 1)} bättre än snittet före 2018 men {p(-f('usa_tillvaxt_756', 4, 'fran2018'), 1)} sämre efteråt. Tecknet vänder, så algoritmen använder det inte."),
+    dict(typ="overraskar", rubrik="Den som väntar på rea missar vinnarna", text=f"En av fem långsiktiga aktier blev aldrig ett par procent billigare efter signalen. Just de gick {p(100 * P5['E']['LANG']['missade'], 1)} bättre än börsen, de som blev billigare bara {p(100 * P5['E']['LANG']['fyllda'], 1)}. Lägg gärna en lägre köporder, men köp ändå om den inte går in i tid.",
+         staplar=[pc(P5["E"]["LANG"]["fyllda"]), pc(P5["E"]["LANG"]["missade"])], etiketter=["Blev billigare", "Blev aldrig billigare"], enhet="Mot snittet på ett år, åtta börser 2022–2026"),
     dict(typ="overraskar", rubrik="Att sälja tidigt hjälper sällan", text=f"Att sälja när aktien fallit 15 % från toppen gav raketerna {p(100 * e['topp-15'].mean()['KORT'], 1)} mot snittet, att vänta tiden ut {p(100 * e['fast'].mean()['KORT'], 1)}. För mellannivån var det {p(100 * e['topp-15'].mean()['MEDEL'], 1)} mot {p(100 * e['fast'].mean()['MEDEL'], 1)}."),
     dict(typ="overraskar", rubrik="Mest är slump på kort sikt", text=f"På en månad förklarar hela börsen {p(100 * VF.marknad[0])} av rörelserna, branschen {p(100 * VF.bransch[0])} och bolagets siffror knappt något. På tio år väger branschen {p(100 * VF.bransch.iloc[-1])} och bolagets siffror {p(100 * VF.bolag.iloc[-1])}. Därför behövs många aktier och tid.",
          staplar=[round(100 * VF[k][0], 1) for k in ("marknad", "bransch", "bolag", "ovrigt")], etiketter=["Hela börsen", "Allt annat"], enhet="Vad som förklarar en månads rörelse, USA 2010–2026", neutral=True),
@@ -123,28 +146,35 @@ T = dict(
                  steg=[["Hämtar", "Två års kurser och bolagens rapporter, bara siffror."], ["Kollar kurserna", "Saknade dagar och felkurser stoppas innan de ger fel råd."], ["Letar mönster", "Samma nycklar som höll i proven."],
                        ["Granskar bolaget", "Vinst, kassa, nya aktier och lönsamhet mot omkring 1 000 andra bolag."], ["Kollar läget nu", "Håller signalen, går aktien att handla, hur mycket svänger den?"], ["Beslutar", "Köp, vänta, behåll eller klar, med skäl för varje aktie."],
                        ["Rättar sig själv", "Varje råd följs mot börsens snitt. Går en lista klart sämre än i provet pausas den."]],
-                 tumregler=["Köp flera aktier. Fördelen syns i gruppen, inte i varje aktie.", "Lägg högst 5 % av sparpengarna i en aktie och högst 2 % i en raket.", "Använd bara pengar du klarar dig utan.", "Handla när börsen är öppen och sätt ett högsta pris."],
+                 tumregler=["Köp flera aktier. Fördelen syns i gruppen, inte i varje aktie.", "Lägg högst 5 % av sparpengarna i en aktie och högst 2 % i en raket.", "Använd bara pengar du klarar dig utan.", "Handla när börsen är öppen och sätt alltid ett högsta pris på ordern."],
                  kostnad="Utländska aktier kostar mer att handla: courtage plus omkring 0,25 % i valutaväxling åt varje håll på Avanza.",
                  usa="Amerikanska aktier är inte med. I provet slog en liten lista inte en vanlig indexfond på USA, så där är fonden ett bättre val.",
                  reservation="Proven bygger på bolag som finns kvar på börsen i dag, så siffrorna är något för ljusa. Listorna är inte personlig rådgivning och påverkar inte modellportföljerna."),
+    handla=dict(rubrik="Så handlar du", ingress="Varje aktie har en köpsignal, ett bra ingångspris, en säljdag och ett säkerhetsbetyg. Reglerna togs fram på nordiska aktier och prövades sedan på åtta andra börser. Tio av elva krav höll. Det elfte, att sälja en aktie i förtid när den tappar styrka, föll och används inte.",
+                punkter=[["Köp nu", "Kursen ligger inom köpzonen. Köp nästa gång börsen är öppen."],
+                         ["Lägg köporder", f"Aktien är värd att köpa, men ett lite lägre pris är vanligt: {p(100 * P5['E']['MEDEL']['fylld'])} av ordrarna på mellannivån gick in inom en månad. Går den inte in i tid köper du ändå."],
+                         ["Vänta", "Kursen har stigit för mycket eller fallit för långt sedan signalen."],
+                         ["Säljdagen", f"Är aktien fortfarande stark behåller du den. Starka aktier på mellannivån gick {p(100 * P5['E']['MEDEL']['B1'][0], 1)} bättre än börsen nästa halvår, svaga {p(-100 * P5['E']['MEDEL']['B1'][1], 1)} sämre."],
+                         ["Nödbroms", f"Gäller långsiktigt och mellannivå. Den kostade nästan inget i snitt och gjorde de värsta åren mildare. Bland de sämsta fem av hundra köpen blev det {p(100 * P5['E']['LANG']['B4'][2])} i stället för {p(100 * P5['E']['LANG']['B4'][1])} på ett år."],
+                         ["Säkerhet 0–100", f"Så många av 100 liknande aktier slapp falla en femtedel inom sex månader. Hög säkerhet betyder mindre risk, inte högre vinst: aktier med låg säkerhet har både rasat oftare och ibland stigit mer."]]),
     teman=dict(rubrik="Samhällets teman just nu", text="Så har börshandlade fonder för varje tema gått på sex månader. Sambandet med vad som händer sedan var svagt i provet, och stort intresse på Wikipedia hjälpte inte alls. Temat styr därför inga köp."),
     lang=dict(namn="Långsiktigt", horisont="Minst 1 år, gärna 3 eller mer", ingress="Bolag som tjänar pengar, vårdar sina ägare och växer försiktigt, och vars kurs redan går åt rätt håll.", stampel=dict(text="DELVIS BEVISAD", niva="gul"),
               dom="Regeln höll på åtta börser den inte var byggd på, men rapporterna räcker bara till att prova 2022–2026.",
-              gor=["Köp några av aktierna, gärna från olika branscher.", "Behåll även om de lämnar listan. Efter ett år är det dags för en ny granskning.", "Listan görs om i mars, juni, september och december."],
+              gor=["Köp några av aktierna, gärna från olika branscher.", "Behåll även om de lämnar listan. Sälj efter ett år om aktien inte längre är stark, annars behåll ett halvår till i taget.", "Listan görs om i mars, juni, september och december."],
               chans_text=f"Efter ett år hade {c(ln_['upp'])} av de nordiska och {c(le_['upp'])} av de europeiska aktierna stigit, mot {c(ln_['upp_alla'])} och {c(le_['upp_alla'])} av alla. {c(ln_['minus20'])} respektive {c(le_['minus20'])} hade fallit minst en femtedel.",
               risk="Lägst risk av de tre, men aktier kan alltid falla länge. Tänk i år."),
-    medel=dict(namn="Mellannivå", horisont="Omkring 6 månader", ingress="Nordiska aktier i stadig uppgång, som nått nya toppar med ovanligt mycket handel men inte är överhettade.", stampel=dict(text="HÖLL", niva="gron"),
+    medel=dict(namn="Mellannivå", horisont="Från 6 månader", ingress="Nordiska aktier i stadig uppgång, som nått nya toppar med ovanligt mycket handel men inte är överhettade.", stampel=dict(text="HÖLL", niva="gron"),
                dom=f"Valdes på Norden, där den slog börsens snitt {vinst_ar} av {len(ma)} år, och höll sedan på åtta nya börser. Men {max(ma)} gick listan sämre: {p(ma[max(ma)], 0, True)} mot {p(sa[max(ma)], 0, True)}.",
-               gor=["Köp flera, helst alla tio.", "Behåll i sex månader, även om kursen gungar.", "Listan görs om första handelsdagen varje månad."],
+               gor=["Köp flera, helst alla tio.", "Behåll i sex månader även om kursen gungar, och längre om aktien fortfarande är stark.", "Listan görs om första handelsdagen varje månad."],
                chans_text=f"Efter sex månader hade {c(medel['chans']['upp'])} stigit, mot {c(medel['chans']['upp_alla'])} av alla nordiska aktier. {c(medel['chans']['plus20'])} steg minst 20 % och {c(medel['chans']['minus20'])} föll minst 20 %.",
                risk=f"Faller lika mycket som börsen när allt rasar: {p(medel['bevis']['storsta_fall'])} som mest sedan 2018 och {p(medel['bevis']['fall_2008'])} under finanskrisen."),
-    kort=dict(namn="Raketer", horisont="3 månader", ingress="Starka aktier som nyss slagit till med ett lyft till ny årshögsta och minst tre gånger så mycket handel som vanligt.", stampel=dict(text="HÖLL, HÖG RISK", niva="gul"),
+    kort=dict(namn="Raketer", horisont="Från 3 månader", ingress="Starka aktier som nyss slagit till med ett lyft till ny årshögsta och minst tre gånger så mycket handel som vanligt.", stampel=dict(text="HÖLL, HÖG RISK", niva="gul"),
               dom="Den första raketregeln höll inte och kastades. Den här valdes på Norden och höll sedan på åtta nya börser, både 2003–2017 och 2018–2026.",
-              gor=["Köp före sista köpdag, sedan är signalen för gammal.", "Sälj efter tre månader, även om den gått bra.", "Satsa lite på varje. Vinsten kommer från några få som stiger mycket."],
+              gor=["Köp före sista köpdag, sedan är signalen för gammal.", "Sälj efter tre månader om aktien inte längre är stark. Är den det behåller du tre månader till.", "Satsa lite på varje. Vinsten kommer från några få som stiger mycket."],
               chans_text=f"Efter tre månader hade {c(kst['upp'])} av de starka och {c(ks['upp'])} av de svagare signalerna stigit. Så ungefär fyra av tio går back. {c(kst['plus20'])} av de starka steg minst 20 % och {c(kst['minus20'])} föll minst 20 %.",
               risk="Högst risk av de tre. En enskild raket är nästan ett myntkast, det är många små köp som ger fördelen."),
 )
-json.dump(dict(nycklar=N, forklarar=FM, listor=dict(lang=lang, medel=medel, kort=kort)), open(os.path.join(ROT, "config", "rek_bevis.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+json.dump(dict(nycklar=N, forklarar=FM, handla=HANDLA, listor=dict(lang=lang, medel=medel, kort=kort)), open(os.path.join(ROT, "config", "rek_bevis.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 json.dump(T, open(os.path.join(ROT, "config", "rek_texter.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 for x in N:
     print("-", x["rubrik"], "|", x["text"], x.get("staplar"))

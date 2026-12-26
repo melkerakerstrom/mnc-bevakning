@@ -415,3 +415,36 @@ details.mer[open]>summary::after{content:" ‹"}
 .delstapel i{display:block;height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}
 .delstapel i b{display:block;height:100%;background:var(--ink);border-radius:4px}
 .delstapel .num{text-align:right}
+/* Granskaren 1.2: köpsignal, ingångspris, plan, säkerhet */
+.rek-lista .h .msak{display:block;width:52px;height:5px;margin:4px 0 3px auto;border-radius:3px;background:var(--surface-2);overflow:hidden}
+.rek-lista .h .msak b{display:block;height:100%;border-radius:3px}
+.rek-beslut{margin:14px 0 10px;padding:12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--rule);border-left:6px solid var(--behall)}
+.rek-beslut.b-kop{border-left-color:var(--kop)}.rek-beslut.b-nara{border-left-color:var(--nara)}.rek-beslut.b-bevaka{border-left-color:var(--bevaka)}
+.rek-beslut.b-avvakta{border-left-color:var(--avvakta)}.rek-beslut.b-salj{border-left-color:var(--salj)}
+.rek-beslut>b{font-family:var(--serif);font-size:21px;font-weight:500;line-height:1.2;display:block}
+.rek-beslut p{margin:6px 0 0;font-size:15.5px;line-height:1.45}
+.rek-avanza{display:inline-flex;margin-top:10px;text-decoration:none}
+.rek-zon-kort,.rek-plan,.rek-sak,.rek-salj{padding:12px 16px;margin:10px 0}
+.rek-zon{position:relative;height:12px;margin:34px 2px 10px;border-radius:6px;background:var(--surface-2)}
+.rek-zon i{position:absolute;top:0;bottom:0}
+.rek-zon .z1{background:var(--kop);border-radius:6px 0 0 6px}
+.rek-zon .z2{background:var(--nara);border-radius:0 6px 6px 0}
+.z-nu{position:absolute;top:-6px;bottom:-6px;width:3px;margin-left:-1.5px;background:var(--ink);border-radius:2px}
+.z-nu em{position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);font-style:normal;font-size:12.5px;font-weight:700;white-space:nowrap}
+.z-nu.v em{left:-2px;transform:none}.z-nu.h em{left:auto;right:-2px;transform:none}
+.rek-zon-tal{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.rek-zon-tal span{display:grid;gap:1px}
+.rek-zon-tal span:nth-child(2){text-align:center}.rek-zon-tal span:nth-child(3){text-align:right}
+.rek-zon-tal small{font-size:11.5px;color:var(--muted)}
+.rek-zon-tal b{font-size:15px}
+.rek-plan ol,.rek-punkter{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
+.rek-plan li{display:grid;grid-template-columns:86px 1fr;gap:10px;align-items:baseline}
+.rek-plan li>span{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--brass-text)}
+.rek-plan li p{margin:0;font-size:15px;line-height:1.45}
+.rek-plan li.obs p{color:var(--muted)}
+.rek-sak-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.rek-sak p{margin:6px 0}
+.rek-punkter{padding:14px 16px}
+.rek-punkter li{display:grid;gap:4px;justify-items:start}
+.rek-punkter li p{margin:0;font-size:15px;line-height:1.45}
+.rek-lista .n2{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
