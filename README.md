@@ -66,7 +66,10 @@ Varje flik öppnar alltid sin huvudvy. En flik kan ha undervyer som väljs med s
 (`UNDERVY` i `docs/app.js`): Köpläge → Motvikt / Rekommendationer, Portföljer → Modellportföljer / Ferrarimålet,
 Inställningar → Inställningar / Testade strategier. Varje vy börjar med rubrik I och har numrerade avsnitt (I, II, III …)
 med kort under. Undervyer har egna adresser (`#rekommendationer`, `#ferrari`, `#testat`) så att länkar landar rätt. Nya
-delar följer samma mönster.
+delar följer samma mönster. Besked, siffror, risk och
+stämplar står alltid framme. All förklarande text ligger i utfällbara rader med pil (`las()` i `docs/app.js`, klassen
+`utf`), ofta samlade i ett kort (`grupp`) som i iPhones inställningar. Systemtypsnittet används för text och serif bara
+för rubriker och stora tal.
 
 **Rekommendationer:** under Köpläge finns en växel till Granskarens aktielistor (`motor/rekommendationer.py`, regler i
 `config/rek_*`). Den granskar runt 1 500 aktier på nio börser i Norden och Europa och ger tre listor: Långsiktigt,

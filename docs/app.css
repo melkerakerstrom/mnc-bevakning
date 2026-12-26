@@ -401,7 +401,7 @@ details.mer[open]>summary::after{content:" ‹"}
 .mini-staplar svg{display:block;width:100%;height:auto}
 .mini-et{display:flex;justify-content:space-between;gap:12px;font-size:11.5px;color:var(--muted);margin-top:2px}
 .f-tab .dold-rad{display:none}
-.kort:has(details[open]) .f-tab .dold-rad{display:table-row}
+.kort:has(details.alla-rader[open]) .f-tab .dold-rad{display:table-row}
 .f-tab td.upp{color:var(--pos)}.f-tab td.ned{color:var(--neg)}
 .risk-prickar{display:inline-flex;gap:4px;vertical-align:middle;margin-left:6px}
 .risk-prickar i{width:10px;height:10px;border-radius:50%;background:var(--rule)}
@@ -424,7 +424,7 @@ details.mer[open]>summary::after{content:" ‹"}
 .rek-beslut>b{font-family:var(--serif);font-size:21px;font-weight:500;line-height:1.2;display:block}
 .rek-beslut p{margin:6px 0 0;font-size:15.5px;line-height:1.45}
 .rek-avanza{display:inline-flex;margin-top:10px;text-decoration:none}
-.rek-zon-kort,.rek-plan,.rek-sak,.rek-salj{padding:12px 16px;margin:10px 0}
+.rek-zon-kort{padding:12px 16px;margin:10px 0}
 .rek-zon{position:relative;height:12px;margin:34px 2px 10px;border-radius:6px;background:var(--surface-2)}
 .rek-zon i{position:absolute;top:0;bottom:0}
 .rek-zon .z1{background:var(--kop);border-radius:6px 0 0 6px}
@@ -437,14 +437,148 @@ details.mer[open]>summary::after{content:" ‹"}
 .rek-zon-tal span:nth-child(2){text-align:center}.rek-zon-tal span:nth-child(3){text-align:right}
 .rek-zon-tal small{font-size:11.5px;color:var(--muted)}
 .rek-zon-tal b{font-size:15px}
-.rek-plan ol,.rek-punkter{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
-.rek-plan li{display:grid;grid-template-columns:86px 1fr;gap:10px;align-items:baseline}
-.rek-plan li>span{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--brass-text)}
-.rek-plan li p{margin:0;font-size:15px;line-height:1.45}
-.rek-plan li.obs p{color:var(--muted)}
 .rek-sak-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .rek-sak p{margin:6px 0}
-.rek-punkter{padding:14px 16px}
-.rek-punkter li{display:grid;gap:4px;justify-items:start}
-.rek-punkter li p{margin:0;font-size:15px;line-height:1.45}
 .rek-lista .n2{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
+
+/* ===================================================================================================
+   Design 3 (26 dec): renare och lugnare, Apple-känsla. Samma logga, färger och serif för rubriker,
+   systemtypsnittet (SF på iPhone) för all annan text, kort utan ramar, och brödtext i utfällbara rader.
+   =================================================================================================== */
+:root{
+  --bg:#F5F3EE;--surface:#FFFFFF;--surface-2:#F1EEE7;--rule:#E8E3DA;--muted:#5B6574;
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,sans-serif;
+  --r:20px;--shadow:0 1px 2px rgba(15,27,45,.05),0 10px 28px -18px rgba(15,27,45,.22);
+  --hair:1px solid var(--rule);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#0B1220;--surface:#131D2E;--surface-2:#1B2739;--rule:#25334A;--muted:#A7B2C3;--shadow:0 0 0 1px rgba(255,255,255,.04)}}
+:root[data-theme=dark]{--bg:#0B1220;--surface:#131D2E;--surface-2:#1B2739;--rule:#25334A;--muted:#A7B2C3;--shadow:0 0 0 1px rgba(255,255,255,.04)}
+body{line-height:1.47;letter-spacing:-.003em}
+main{padding:12px 16px 24px}
+
+/* rubriker: luft i stället för dubbla linjer */
+.sek{margin-top:34px}
+.sek-h{border-bottom:0;padding-bottom:0;margin-bottom:12px;gap:8px}
+.sek-h .rn{font-size:15px;letter-spacing:.04em;opacity:.9}
+.sek-h h2{font-size:25px;letter-spacing:-.01em}
+.sek-h .hoger{font-size:14px}
+.vy>.sek-h:first-of-type,.vaxel+.sek-h{margin-top:18px}
+
+/* kort och rutor utan ramar */
+.kort,.hero,.lista,.niva-val button,.fler,.rek-over button{border:0;box-shadow:var(--shadow)}
+.kort,.lista{border-radius:var(--r)}
+.hero{border-radius:24px}
+.info{border-radius:16px;padding:14px 16px;line-height:1.45}
+.lista li{border-top:var(--hair)}
+.lista li:first-child{border-top:0}
+.lista button{min-height:64px}
+.rader div{border-top:var(--hair)}
+.fler{border-radius:14px;min-height:50px;color:var(--accent-text)}
+.knapp{border-radius:14px}
+.falt input{border-radius:14px;border:var(--hair);min-height:52px}
+.chip{font-size:14px;padding:5px 11px}
+.stampel{border-radius:6px}
+
+/* växeln (undervyer) som iOS segmentkontroll */
+.vaxel{border:0;background:var(--surface-2);border-radius:12px;padding:3px;gap:2px;margin:2px 0 4px}
+.vaxel button{min-height:40px;padding:9px 8px;border-radius:9px;font-size:16px;display:flex;align-items:center;justify-content:center}
+.vaxel button[aria-selected=true]{box-shadow:0 1px 3px rgba(15,27,45,.12),0 1px 1px rgba(15,27,45,.04)}
+
+/* menyn längst ner: glas som i iOS, tydlig markering av vald flik */
+.meny{background:color-mix(in srgb,var(--surface) 82%,transparent);backdrop-filter:saturate(1.6) blur(18px);-webkit-backdrop-filter:saturate(1.6) blur(18px);border-top:var(--hair)}
+.meny button{font-size:12.5px;min-height:52px}
+.meny button[aria-current=page]{color:var(--accent-text)}
+.topp{border-bottom:var(--hair)}
+
+/* bladet (detaljer) */
+.ark{background:var(--bg);border-radius:24px 24px 0 0;padding:10px 16px calc(28px + env(safe-area-inset-bottom))}
+.stang{width:44px;height:44px;font-size:19px;color:var(--muted)}
+
+/* ---------- utfällbar text: en rad med rubrik och pil, samma i hela appen ---------- */
+details.utf,details.mer,.f-det{margin:0}
+details.utf>summary,details.mer>summary,.f-det>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  min-height:50px;padding:12px 16px;cursor:pointer;color:var(--ink);font-weight:600;font-size:16.5px;border-top:var(--hair);-webkit-tap-highlight-color:transparent}
+details.utf>summary::-webkit-details-marker,details.mer>summary::-webkit-details-marker,.f-det>summary::-webkit-details-marker{display:none}
+details.utf>summary .sv{margin-left:auto;font-weight:500;color:var(--muted);font-size:15px;text-align:right}
+details.utf>summary::after,details.mer>summary::after,.f-det>summary::after{content:"";flex:none;width:9px;height:9px;margin:0 4px 0 2px;
+  border-right:2.2px solid var(--muted);border-bottom:2.2px solid var(--muted);transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s ease;opacity:.75}
+details.utf[open]>summary::after,details.mer[open]>summary::after,.f-det[open]>summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
+details.utf>summary:active,details.mer>summary:active,.f-det>summary:active{background:var(--surface-2)}
+.utf-i{padding:2px 16px 16px;font-size:16px;line-height:1.5}
+.utf-i>p:first-child{margin-top:0}.utf-i>p:last-child{margin-bottom:0}
+/* som eget kort, och i grupper där raderna delar ett kort */
+.utf.kort>summary,.grupp>.utf:first-child>summary,.grupp>details:first-child>summary{border-top:0}
+.grupp{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;margin:0 0 12px}
+.grupp>.utf>summary{font-weight:600}
+.kort>.utf:first-child>summary{border-top:0}
+/* inne i ett kort med egen utfyllnad (gamla .f-det) */
+.f-det>summary{padding-left:0;padding-right:0}
+.f-det>.utf-i,.f-det>:not(summary){margin-left:0;margin-right:0}
+.rek-mer{padding:0 16px}
+.rek-mer>.f-det:first-child>summary,.rek-mer>details:first-child>summary{border-top:0}
+/* rader som leder vidare (samma höjd och pil som utfällbara rader) */
+.rad-lank{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-height:50px;padding:12px 16px;
+  font-weight:600;font-size:16.5px;cursor:pointer;color:var(--accent-text)}
+.rad-lank+details>summary,.rad-lank+.rad-lank{border-top:var(--hair)}
+.rad-lank i{width:9px;height:9px;border-right:2.2px solid currentColor;border-bottom:2.2px solid currentColor;transform:rotate(-45deg);margin-right:6px;opacity:.8}
+.rad-lank:active{background:var(--surface-2)}
+
+/* Rekommendationer i det nya mönstret */
+.rek-intro{font-size:17px;margin:4px 0 14px}
+.rek-not{margin:8px 2px 0}
+.rek-over{margin:0 0 12px}
+.rek-over button{border-radius:18px}
+.rek-regel{padding:0}
+.rek-regel-t{padding:16px 16px 14px}
+.rek-regel .rek-ingress{font-size:19px;margin:10px 0 0}
+.rek-regel .rek-risk{font-size:15.5px;color:var(--muted);margin:8px 0 0}
+.rek-regel .rek-risk b{color:var(--ink)}
+.rek-regel .utf-i p{font-size:16px;margin:0 0 10px}
+.rek-h{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:22px 4px 8px}
+.rek-h span{text-transform:none;letter-spacing:0;font-size:13px}
+.grupp.rek-punkter{padding:0;display:block}
+.grupp.rek-punkter .chip{font-size:14px}
+.grupp .f-steg{padding:0 0 0 22px}
+.rek-teman{padding:4px 16px 0}
+.rek-teman .f-det>summary,.rek-teman>.utf>summary{padding-left:0;padding-right:0}
+.rek-teman>.utf>.utf-i{padding-left:0;padding-right:0}
+.grupp .mini-staplar{margin-top:8px}
+/* bladet */
+.ark-namn{font-size:30px;margin:4px 0 6px;letter-spacing:-.01em}
+.ark-namn .tk{font-family:var(--sans);font-size:17px;color:var(--muted);font-weight:500}
+.ark-kurs{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.stor-kurs{font-size:26px;font-weight:700;letter-spacing:-.01em}
+.ark-spark{display:block;width:100%;height:auto;margin:8px 0 2px}
+.rek-beslut{border:0;border-left:6px solid var(--behall);box-shadow:var(--shadow);border-radius:18px;padding:14px 16px}
+.rek-beslut>b{font-size:22px}
+.rek-avanza{min-height:46px;padding:10px 16px;font-size:16px}
+.rek-rutor{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:12px 0}
+.rek-rutor>div{background:var(--surface);border-radius:16px;box-shadow:var(--shadow);padding:10px 12px;display:grid;gap:2px;align-content:start}
+.rek-rutor small{font-size:12.5px;color:var(--muted)}
+.rek-rutor b{font-size:22px;font-weight:700;line-height:1.15}
+.rek-rutor b em{font-style:normal;font-size:14px;font-weight:500;color:var(--muted)}
+.rek-rutor span{font-size:13.5px;color:var(--muted)}
+.rek-rutor .msak{display:block;height:5px;border-radius:3px;background:var(--surface-2);overflow:hidden;margin:3px 0 1px}
+.rek-rutor .msak b{display:block;height:100%}
+.rek-rutor .risk-prickar{margin:4px 0 0}
+.rek-zon-kort{border-radius:18px}
+.grupp.rek-plan .utf.obs>summary .st{color:var(--muted)}
+.grupp .sak b{font-size:16px}.grupp .sak-stapel{width:48px}
+.grupp .kontroller{margin-top:4px}
+.lista button.rad-lank{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-height:50px;
+  padding:12px 16px;font-weight:600;font-size:16.5px;cursor:pointer;color:var(--accent-text);border-top:var(--hair)}
+.lista.arkiv .utf>summary{font-weight:600}
+.niva-sum{padding:0;margin-top:12px}
+.niva-sum-t{padding:14px 16px 14px}
+.nyckeltal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.nyckeltal span{background:var(--surface-2);border-radius:12px;padding:8px 10px;display:grid;gap:1px}
+.nyckeltal small{font-size:12.5px;color:var(--muted)}
+.nyckeltal b{font-size:21px;font-weight:700;line-height:1.2}
+.grupp.f-om{padding:0}
+.grupp.regelruta{margin:12px 0}
+.grupp.regelruta>.utf>summary{color:var(--ink)}
+.nivalista button{border-color:transparent;box-shadow:var(--shadow)}
+.nivalista button[aria-pressed=true]{border-color:var(--ink)}
+.niva-val button{border:2px solid transparent}
+.niva-val button[aria-pressed=true]{border-color:var(--ink)}
