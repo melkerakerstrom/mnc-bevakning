@@ -61,6 +61,14 @@ nivåer: sälj på stängningen om aktien stänger på eller under köpkurs − 
 Motvikt 1.0 (`motor/regler_app.py`: slumpad turordning, rörlighetskrav på nivå 1, 2, 4, 5, ingen storleksfaktor)
 gällde 17–27 dec 2026 och finns kvar för bokföringen av de dagarna.
 
+**Ferrarimålet:** under Portföljer finns en växel till Ferrarimålet, som räknar hur länge det tar tills kapitalet räcker
+till en begagnad Ferrari 812 Superfast. Strategiernas backtestade månader (aug 2001–dec 2026) räknas om till kronor med
+dollarkursen, och 2 000 framtider dras i block om i snitt ett år (samma dragning för alla strategier). Svaret visas som ett
+spann: med tur (var tionde framtid), troligast och med otur. Man väljer startkapital, månadssparande, bilpris,
+prisändring per år, ISK-skatt och hur stor del av strategins försprång mot index som håller (hela, halva eller inget;
+halva är förvalt). Bilpriset och dollarkursen ligger i `docs/mal/ferrari.json`, byggd av `python verktyg/bygg_ferrari.py`
+från annonserna i `config/ferrari.json` (avlästa för hand med länk och datum) och växelkurser från Yahoo.
+
 **Testade strategier:** längst ned under Inställningar finns ett nedtonat arkiv med strategier som testats men inte
 används (i dag tvillingaktier i Stockholm, som inte höll). Sidorna byggs i sina egna trådar och läggs in med
 `MNC_FAMILJEKOD=… python verktyg/bygg_testat.py`, som kopierar sidan till `docs/testat/<id>/`, märker den överst och

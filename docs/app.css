@@ -283,3 +283,74 @@ details.mer[open]>summary::after{content:" ‹"}
 .arkiv-tal small{display:block;font-size:12px;color:var(--muted)}
 .arkiv-tal b{display:block;font-size:16px;margin:2px 0}
 .las-mer{display:block;margin-top:12px;font-weight:600;color:var(--accent-text)}
+
+/* Portföljer: växel mellan modellportföljer och Ferrarimålet */
+.vaxel{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:4px 0 6px;background:var(--surface-2);border:1px solid var(--rule);border-radius:14px}
+.vaxel button{all:unset;box-sizing:border-box;text-align:center;padding:10px 8px;border-radius:10px;font-weight:600;font-size:15px;color:var(--muted);cursor:pointer}
+.vaxel button[aria-selected=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.vaxel button:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+
+/* Ferrarimålet */
+.f-hero{padding:20px 18px 18px;text-align:center;position:relative;overflow:hidden}
+.f-hero::before{content:"";position:absolute;inset:0 0 auto;height:4px;background:var(--brass)}
+.f-mal{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--brass-text);font-weight:700}
+.f-stor{font-family:var(--serif);font-size:38px;line-height:1.1;margin:8px 0 4px}
+.f-stor b{font-weight:600;font-size:1.25em}
+.f-hero h3{font-size:22px;margin:10px 0 4px}
+.f-nar{margin:4px 0 14px;color:var(--muted)}
+.f-nar b{color:var(--ink)}
+.f-tre{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+.f-tre span{display:grid;gap:1px;padding:10px 6px;background:var(--surface)}
+.f-tre span+span{border-left:1px solid var(--rule)}
+.f-tre .mitt{background:var(--surface-2)}
+.f-tre b{font-family:var(--serif);font-size:22px;font-weight:500}
+.f-tre small{font-size:12px}
+.f-val{padding:6px 16px 14px}
+.f-val .falt{margin:14px 0 4px}
+.f-val input{font-variant-numeric:tabular-nums}
+.f-chips{display:flex;flex-wrap:wrap;gap:6px}
+.f-chip{all:unset;box-sizing:border-box;padding:7px 12px;border-radius:999px;border:1px solid var(--rule);background:var(--surface);font-size:14px;font-weight:600;cursor:pointer}
+.f-chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.f-chip:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.f-chips.seg{display:grid;grid-template-columns:repeat(3,1fr)}
+.f-chips.seg .f-chip{text-align:center;padding:9px 4px;font-size:13.5px}
+.f-check{display:flex;gap:10px;align-items:flex-start;margin:16px 0 4px;font-weight:600}
+.f-check input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--ink);flex:none}
+.f-check small{display:block;font-weight:400}
+.lank{all:unset;color:var(--accent-text);text-decoration:underline;cursor:pointer}
+.fan .tips{width:170px}
+.f-jmf{display:grid;gap:2px}
+.f-rad,.f-axel{display:grid;grid-template-columns:96px minmax(0,1fr) 50px;gap:10px;align-items:center}
+.f-rad{all:unset;box-sizing:border-box;display:grid;grid-template-columns:96px minmax(0,1fr) 50px;gap:10px;align-items:center;padding:8px 8px;margin:0 -8px;border-radius:12px;cursor:pointer}
+.f-rad[aria-pressed=true]{background:var(--surface-2)}
+.f-rad:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+.f-namn{display:grid;line-height:1.2}
+.f-namn b{font-size:15px}
+.f-namn small{font-size:12px}
+.f-spar{position:relative;height:22px}
+.f-spar i{position:absolute;top:50%;display:block}
+.f-spar .fl{top:0;bottom:0;width:1px;background:var(--rule);transform:none}
+.f-spar .f-w{height:2px;margin-top:-1px;opacity:.9}
+.f-spar .f-b{height:8px;margin-top:-4px;border-radius:4px}
+.f-spar .f-p{width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;box-shadow:0 0 0 2px var(--surface)}
+.f-rad[aria-pressed=true] .f-p{box-shadow:0 0 0 2px var(--surface-2)}
+.f-spar .f-pil{right:-8px;margin-top:-11px;font-style:normal;color:var(--muted);font-size:16px;line-height:1}
+.f-v{text-align:right;font-weight:700;font-size:15px}
+.f-axel{margin-top:2px}
+.f-axel .f-spar{height:16px}
+.f-axel small{position:absolute;transform:translateX(-50%);font-size:11px;color:var(--muted);white-space:nowrap}
+.f-det{margin-top:10px}
+.f-det summary{cursor:pointer;font-weight:600;color:var(--accent-text);padding:6px 0}
+.f-tab{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
+.f-tab th,.f-tab td{text-align:right;padding:6px 3px;border-bottom:1px solid var(--rule)}
+.f-tab th:first-child,.f-tab td:first-child{text-align:left}
+.f-tab th{font-weight:600;color:var(--muted);font-size:11.5px}
+.f-tab tr.v td{font-weight:700}
+.f-om{padding:4px 16px 12px}
+.f-om p{margin:12px 0}
+.f-ann{list-style:none;margin:6px 0;padding:0}
+.f-ann li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.f-ann li small{display:block;color:var(--muted);font-size:12px}
+.f-ann li>span:last-child{text-align:right;font-weight:600;white-space:nowrap}
+.halo{paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+.f-om p{font-size:15px;line-height:1.55}

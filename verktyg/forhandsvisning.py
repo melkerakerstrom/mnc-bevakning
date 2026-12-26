@@ -37,7 +37,9 @@ vaxel = """<div id="forhand" style="background:#0F1B2D;color:#fff;padding:10px 1
 Förhandsvisning med riktiga kurser.{SIMTXT} <button id="vx" style="margin-left:8px;border:0;border-radius:999px;padding:6px 12px;font-weight:700;background:#3BA9F5;color:#06233D">Visa beslutsläget 21:35</button></div>"""
 tf = os.path.join(D, "testat", "testat.json")
 testat = open(tf, encoding="utf-8").read().replace("</", "<\\/") if os.path.exists(tf) else "null"
-boot = f"""<script>window.MNC_CONFIG={{}};window.MNC_NU={data};window.MNC_SIM={simj};window.MNC_DATA=window.MNC_NU;window.MNC_TESTAT={testat};</script>"""
+ff = os.path.join(D, "mal", "ferrari.json")
+ferrari = open(ff, encoding="utf-8").read().replace("</", "<\\/") if os.path.exists(ff) else "null"
+boot = f"""<script>window.MNC_CONFIG={{}};window.MNC_NU={data};window.MNC_SIM={simj};window.MNC_DATA=window.MNC_NU;window.MNC_TESTAT={testat};window.MNC_FERRARI={ferrari};</script>"""
 html = html.replace('<script src="config.js"></script>', boot)
 html = html.replace('<script src="app.js"></script>', f"<script>{js}</script>" + ("""<script>{const b=document.getElementById('vx');let s=false;
 b.addEventListener('click',()=>{s=!s;window.MNC_DATA=s?window.MNC_SIM:window.MNC_NU;b.textContent=s?'Visa läget just nu':'Visa beslutsläget 21:35';

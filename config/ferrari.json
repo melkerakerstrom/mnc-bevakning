@@ -1,0 +1,18 @@
+{
+  "modell": "Ferrari 812 Superfast",
+  "hamtad": "2026-12-26",
+  "om": "Begagnade 812 Superfast (coupé, standardkaross) till salu, avlästa för hand från annonssidorna. Specialbyggen (Novitec N-Largo), GTS och Competizione är borttagna. Norska annonser är inte med, eftersom norska bilpriser innehåller norsk registreringsskatt.",
+  "annonser": [
+    {"land": "Tyskland", "sajt": "autoscout24.de", "url": "https://www.autoscout24.de/lst/ferrari/812", "saljare": "Ferrari Hamburg", "forsta_reg": "2020-07", "km": 16524, "pris": 339900, "valuta": "EUR"},
+    {"land": "Tyskland", "sajt": "autoscout24.de", "url": "https://www.autoscout24.de/lst/ferrari/812", "saljare": "Handlare", "forsta_reg": "2019-09", "km": 37825, "pris": 374000, "valuta": "EUR"},
+    {"land": "Tyskland", "sajt": "autoscout24.de", "url": "https://www.autoscout24.de/lst/ferrari/812", "saljare": "Ferrari Hamburg", "forsta_reg": "2020-03", "km": 9886, "pris": 344900, "valuta": "EUR"},
+    {"land": "Tyskland", "sajt": "autoscout24.de", "url": "https://www.autoscout24.de/lst/ferrari/812", "saljare": "Handlare", "forsta_reg": "2019-10", "km": 13430, "pris": 388990, "valuta": "EUR"},
+    {"land": "Tyskland", "sajt": "autoscout24.de", "url": "https://www.autoscout24.de/lst/ferrari/812", "saljare": "Handlare", "forsta_reg": "2018-06", "km": 19973, "pris": 359990, "valuta": "EUR"},
+    {"land": "Sverige", "sajt": "preowned.ferrari.com", "url": "https://preowned.ferrari.com/en-GB/r/europe/used-ferrari/sweden/rfc?pl=0", "saljare": "Autoropa (Ferrari Approved)", "forsta_reg": "2020", "km": 6460, "pris": 4495000, "valuta": "SEK", "anm": "sidan var en sparad kopia utan datum"}
+  ],
+  "kontroll": {"kalla": "autoscout24.de, snittpris per årsmodell (sidan sparad 10 nov 2026)", "url": "https://www.autoscout24.de/auto/ferrari/ferrari-812-superfast/",
+               "snitt_eur": {"2019": 349999, "2020": 342900}, "antal": {"2019": 8, "2020": 7}},
+  "isk": {"ar": 2027, "skatt": 0.01164, "fribelopp": 300000,
+          "kalla": "Statslåneräntan 30 nov 2026 var 2,88 %; schablonränta 3,88 % × 30 % = 1,164 %. Skattefritt upp till 300 000 kr per person.",
+          "url": "https://borsvarlden.com/finwire/FWM01023C2"}
+}

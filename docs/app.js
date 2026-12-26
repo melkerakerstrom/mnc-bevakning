@@ -35,7 +35,7 @@ const NIVAFARG = ['#1F9E89', '#6E8B2F', '#2A7FD4', '#B57A22', '#C2553A'];
 
 const S = {
   data: null, niva: LS.get('niva', 3), kapital: LS.get('kapital', 100000), flik: 'idag', filter: LS.get('filter', 'alla'),
-  sok: '', visa: 40, key: null, etag: null, senast: 0, laddar: false, live: {}, vniva: null,
+  sok: '', visa: 40, key: null, etag: null, senast: 0, laddar: false, live: {}, vniva: null, pvy: LS.get('pvy', 'port'),
 };
 if (LS.get('stor', false)) document.documentElement.classList.add('stor');
 
@@ -372,7 +372,7 @@ function renderAktier() {
       <p>${chip('avvakta')} Ingen köpsignal i sikte. Röd betyder inte sälj, bara att vänta.</p></div></details>`;
 }
 
-function renderPortfolj() {
+function renderPortfoljer() {
   const d = S.data, alla = [1, 2, 3, 4, 5].filter(i => d.nivaer?.[String(i)]);
   const v = vn(), n = ndv(), sam = n.sammanfattning || {}, niv = nivaInfo(v);
   const start = n.nav?.[0]?.[0] || n.start;
@@ -430,7 +430,15 @@ function renderPortfolj() {
     : `<div class="kort tomt"><b>Inga avslutade affärer än</b>Nivå ${v} följs sedan ${esc(datumText(start, { day: 'numeric', month: 'long' }))}. Historiskt vinner ungefär två av tre affärer.</div>`;
   h += `</div>`;
   h += `<div class="sek">${sekHuvud(4, 'Nivån historiskt', 'backtest per år')}${arsStaplar(v)}</div>`;
-  $('#v-portfolj').innerHTML = h;
+  return h;
+}
+/* Portföljer har två lägen: modellportföljerna och Ferrarimålet. */
+function renderPortfolj() {
+  const f = S.pvy === 'ferrari';
+  $('#v-portfolj').innerHTML = `<div class="vaxel" role="tablist" aria-label="Visa">
+      <button role="tab" data-pvy="port" aria-selected="${!f}">Modellportföljer</button>
+      <button role="tab" data-pvy="ferrari" aria-selected="${f}">Ferrarimålet</button></div>
+    ${f ? renderFerrari() : renderPortfoljer()}`;
 }
 
 /* Avkastning sedan start för alla nivåer (procent), vald nivå framhävd, S&P 500 streckad. */
@@ -659,6 +667,276 @@ function kurvSlut(e) {
   fig.querySelector('.kors').style.display = 'none'; fig.querySelector('.tips').style.display = 'none';
 }
 
+/* ---------------------------------------------------------------- Ferrarimålet
+   Hur lång tid tills kapitalet räcker till en begagnad Ferrari 812 Superfast. Strategiernas testade
+   månadsavkastning räknas om till kronor med dollarkursen månad för månad. 2 000 framtider dras ur de
+   verkliga månaderna i block om i snitt ett år (så att dåliga perioder hänger ihop), samma dragning för
+   alla strategier. Svaret är ett spann: med tur (var tionde), troligast (mitten) och med otur (var tionde). */
+const FN = 2000, FM = 600, FK = FM / 3 + 1;
+const FERR = { info: undefined, bas: null, idx: null, res: null };
+const FV = Object.assign({ start: 500000, spar: 5000, pris: null, prisar: 0, scen: 'halva', skatt: true, strat: null }, LS.get('ferrari', {}));
+const fSpara = () => LS.set('ferrari', FV);
+const FSCEN = {
+  som: { namn: 'Som testet', k: 1, text: 'Strategin ger lika mycket mer än index som i testet 2001–2026.' },
+  halva: { namn: 'Halva försprånget', k: 0.5, text: 'Strategin ger bara hälften så mycket mer än index som i testet. Förvalt, eftersom verkligheten nästan alltid blir sämre än ett test.' },
+  inget: { namn: 'Inget försprång', k: 0, text: 'Strategin ger i snitt bara lika mycket som index, men svänger som i testet. Så ser det ut om fördelen försvinner.' },
+};
+const fStrat = () => {
+  const L = [{ id: 'SPY', namn: 'Indexfond', under: 'S&P 500', farg: 'var(--behall)' }];
+  [1, 2, 3, 4, 5].forEach(i => L.push({ id: 'A' + i, niva: i, namn: nivaInfo(i).namn || 'Nivå ' + i, under: 'Nivå ' + i, farg: NIVAFARG[i - 1] }));
+  return L;
+};
+const fVald = () => { const v = FV.strat || 'A' + S.niva; return FERR.bas?.L[v] ? v : 'A3'; };
+const mkr = x => !ok(x) ? '–' : x >= 1e6 ? nf(x / 1e6, x >= 1e7 ? 0 : 1) + ' Mkr' : nf(Math.round(x / 1000)) + ' tkr';
+const arTal = m => { const v = m < 120 ? Math.round(m / 6) / 2 : Math.round(m / 12); return nf(v, v % 1 ? 1 : 0); };
+const arText = m => !isFinite(m) ? 'mer än 50 år' : m === 0 ? 'i dag' : m < 12 ? `${m} mån` : `${arTal(m)} år`;
+const axM = v => v === 0 ? '0' : v >= 1e6 ? nf(v / 1e6, (v / 1e6) % 1 ? 1 : 0) + ' M' : nf(v / 1000) + ' t';
+function fManad(m) {
+  const d0 = S.data?.tider?.idag || new Date().toISOString().slice(0, 10);
+  const [y, mo] = d0.split('-').map(Number), t = y * 12 + mo - 1 + m;
+  return { ar: Math.floor(t / 12), man: t % 12 + 1 };
+}
+const fNar = (m, opt = { month: 'long', year: 'numeric' }) => {
+  if (!isFinite(m)) return 'inte inom 50 år';
+  const { ar, man } = fManad(m); return datumText(`${ar}-${String(man).padStart(2, '0')}-15`, opt);
+};
+
+async function hamtaFerrari() {
+  if (FERR.info !== undefined) return;
+  FERR.info = null;
+  try {
+    if (window.MNC_FERRARI) FERR.info = window.MNC_FERRARI;
+    else { const r = await fetch('mal/ferrari.json', { cache: 'no-cache' }); if (r.ok) FERR.info = await r.json(); }
+  } catch {}
+  if (!FERR.info) FERR.info = false;
+  if (S.pvy === 'ferrari') renderPortfolj();
+}
+
+function ferrBas() {
+  const k = S.data?.risk?.kurvor, fx = FERR.info?.usdsek; if (!k?.datum?.length || !fx) return null;
+  const nyckel = `${k.datum.length}:${k.datum.at(-1)}:${fx.datum.at(-1)}:${k.A3?.at(-1)}`;
+  if (FERR.bas?.nyckel === nyckel) return FERR.bas;
+  const f = {}; fx.datum.forEach((d, i) => { f[d] = fx.kurs[i]; });
+  const rader = []; for (let i = 1; i < k.datum.length; i++) if (f[k.datum[i]] && f[k.datum[i - 1]]) rader.push(i);
+  const L = {}, medel = {};
+  ['SPY', 'A1', 'A2', 'A3', 'A4', 'A5'].forEach(s => {
+    if (!k[s]) return;
+    L[s] = Float64Array.from(rader, i => Math.log(k[s][i] / k[s][i - 1] * f[k.datum[i]] / f[k.datum[i - 1]]));
+    medel[s] = L[s].reduce((a, b) => a + b, 0) / L[s].length;
+  });
+  FERR.bas = { nyckel, L, medel, fran: k.datum[rader[0]], till: k.datum[rader.at(-1)], n: rader.length }; FERR.res = null;
+  return FERR.bas;
+}
+function ferrIdx(T) {
+  if (FERR.idx?.T === T) return FERR.idx.a;
+  let s = 812;
+  const rnd = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const a = new Uint16Array(FN * FM);
+  for (let p = 0; p < FN; p++) {
+    let c = Math.floor(rnd() * T);
+    for (let m = 0; m < FM; m++) { a[p * FM + m] = c; c = rnd() < 1 / 12 ? Math.floor(rnd() * T) : (c + 1) % T; }
+  }
+  FERR.idx = { T, a }; return a;
+}
+const fKv = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))];
+
+function ferrRakna() {
+  const bas = ferrBas(); if (!bas || !FERR.info) return null;
+  const pris0 = FV.pris || FERR.info.pris_forval, gp = FV.prisar / 100, k = (FSCEN[FV.scen] || FSCEN.halva).k;
+  const isk = FERR.info.isk || {}, sk = FV.skatt ? (isk.skatt || 0) / 12 : 0, fri = isk.fribelopp || 0, vald = fVald();
+  const nyckel = JSON.stringify([bas.nyckel, FV.start, FV.spar, pris0, gp, k, sk, fri, vald]);
+  if (FERR.res?.nyckel === nyckel) return FERR.res;
+  const idx = ferrIdx(bas.n), pris = Float64Array.from({ length: FM + 1 }, (_, m) => pris0 * (1 + gp) ** (m / 12));
+  const res = { nyckel, pris0, pris, vald, k, strat: {} };
+  for (const s of Object.keys(bas.L)) {
+    const adj = s === 'SPY' ? 0 : (1 - k) * (bas.medel[s] - bas.medel.SPY);
+    const g = Float64Array.from(bas.L[s], l => Math.exp(l - adj));
+    const tid = new Float64Array(FN), ras = new Float64Array(FN), hel = s === vald, kv = hel ? new Float64Array(FN * FK) : null;
+    for (let p = 0; p < FN; p++) {
+      let K = FV.start, W = 1, topp = 1, dd = 0, T = FV.start >= pris0 ? 0 : Infinity;
+      const o = p * FM; if (hel) kv[p * FK] = K;
+      for (let m = 0; m < FM; m++) {
+        const r = g[idx[o + m]]; K *= r; W *= r;
+        if (sk && K > fri) K -= sk * (K - fri);
+        K += FV.spar;
+        if (T === Infinity) { if (W > topp) topp = W; else if (W / topp - 1 < dd) dd = W / topp - 1; if (K >= pris[m + 1]) T = m + 1; }
+        if (hel) { if ((m + 1) % 3 === 0) kv[p * FK + (m + 1) / 3] = K; } else if (T !== Infinity) break;
+      }
+      tid[p] = T; ras[p] = dd;
+    }
+    const ts = Float64Array.from(tid).sort(), rs = Float64Array.from(ras).sort();
+    const inom = mån => tid.reduce((a, t) => a + (t <= mån ? 1 : 0), 0) / FN;
+    const r = { t10: fKv(ts, .1), t25: fKv(ts, .25), t50: fKv(ts, .5), t75: fKv(ts, .75), t90: fKv(ts, .9),
+      inom5: inom(60), inom10: inom(120), inom20: inom(240), ras50: fKv(rs, .5), ras90: fKv(rs, .1),
+      cagr: Math.exp((bas.medel[s] - adj) * 12) - 1 };
+    if (hel) {
+      r.band = [];
+      const kol = new Float64Array(FN);
+      for (let q = 0; q < FK; q++) {
+        for (let p = 0; p < FN; p++) kol[p] = kv[p * FK + q];
+        kol.sort(); r.band.push([fKv(kol, .1), fKv(kol, .25), fKv(kol, .5), fKv(kol, .75), fKv(kol, .9)]);
+      }
+    }
+    res.strat[s] = r;
+  }
+  FERR.res = res; return res;
+}
+
+/* Spannet för vald strategi: kapitalet över tid (band 10–90 och 25–75, linje i mitten) mot bilens pris. */
+function ferrFan(res) {
+  const s = res.strat[res.vald], st = fStrat().find(x => x.id === res.vald);
+  const W = 340, H = 214, PL = 44, PR = 10, PT = 14, PB = 22;
+  const slut = Math.min(FM, Math.max(120, Math.ceil((isFinite(s.t90) ? s.t90 : FM) * 1.15 / 12) * 12));
+  const nq = slut / 3, ymax0 = Math.max(res.pris[slut] * 1.55, FV.start * 1.2, 1);
+  const steg = [1e5, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7, 2e7, 5e7].find(x => ymax0 / x <= 5) || 1e8, ymax = Math.ceil(ymax0 / steg) * steg;
+  const X = m => PL + m / slut * (W - PL - PR), Y = v => PT + (1 - Math.min(v, ymax * 3) / ymax) * (H - PT - PB);
+  const b = s.band.slice(0, nq + 1);
+  const yta = (lo, hi) => `${b.map((v, q) => `${X(q * 3).toFixed(1)},${Y(v[hi]).toFixed(1)}`).join(' ')} ${b.map((v, q) => `${X(q * 3).toFixed(1)},${Y(v[lo]).toFixed(1)}`).reverse().join(' ')}`;
+  let ax = '';
+  for (let v = 0; v <= ymax + 1; v += steg) ax += `<line x1="${PL}" x2="${W - PR}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)" stroke-width="1"/><text x="${PL - 6}" y="${Y(v) + 4}" class="axel" text-anchor="end">${axM(v)}</text>`;
+  const arSteg = slut <= 144 ? 2 : slut <= 300 ? 5 : 10, a0 = fManad(0).ar;
+  for (let a = Math.ceil((a0 + 1) / arSteg) * arSteg; ; a += arSteg) {
+    const m = (a - a0) * 12 - (fManad(0).man - 1); if (m > slut) break; if (m < 6) continue;
+    ax += `<line x1="${X(m)}" x2="${X(m)}" y1="${H - PB}" y2="${H - PB + 4}" stroke="var(--muted)" stroke-width="1"/><text x="${X(m)}" y="${H - 6}" class="axel" text-anchor="middle">${a}</text>`;
+  }
+  const prisLinje = `<polyline points="${Array.from({ length: nq + 1 }, (_, q) => `${X(q * 3).toFixed(1)},${Y(res.pris[q * 3]).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--brass)" stroke-width="2" stroke-dasharray="6 4"/>`;
+  const iT = t => isFinite(t) && t <= slut;
+  const spann = iT(s.t10) ? `<line x1="${X(s.t10)}" x2="${X(Math.min(isFinite(s.t90) ? s.t90 : slut, slut))}" y1="${Y(res.pris[Math.min(slut, Math.round(s.t50) || 0)])}" y2="${Y(res.pris[Math.min(slut, Math.round(s.t50) || 0)])}" stroke="var(--brass)" stroke-width="6" stroke-linecap="round" opacity=".45"/>` : '';
+  const prick = iT(s.t50) && s.t50 > 0 ? (() => { const x = X(s.t50), y = Y(res.pris[s.t50]); const txt = `Troligast ${fNar(s.t50, { month: 'short', year: 'numeric' })}`;
+    const tx = Math.min(Math.max(x, PL + 60), W - PR - 60);
+    return `<circle cx="${x}" cy="${y}" r="6" fill="var(--brass)" stroke="var(--surface)" stroke-width="2.5"/><text x="${tx}" y="${y - 12}" class="etikett-linje halo" text-anchor="middle" fill="var(--brass-text)">${esc(txt)}</text>`; })() : '';
+  const pt = Y(res.pris[0]);
+  return `<figure class="kurva fan" data-fan style="margin:0">
+    <div style="position:relative"><svg class="graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Kapitalet över tid med ${esc(st.namn)} mot Ferrarins pris. Troligast framme ${esc(fNar(s.t50))}, med tur ${esc(fNar(s.t10))}, med otur ${esc(fNar(s.t90))}.">
+      <defs><clipPath id="fan-klipp"><rect x="${PL}" y="${PT}" width="${W - PL - PR}" height="${H - PT - PB}"/></clipPath></defs>
+      ${ax}
+      <g clip-path="url(#fan-klipp)">
+        <polygon points="${yta(0, 4)}" fill="${st.farg}" opacity=".14"/>
+        <polygon points="${yta(1, 3)}" fill="${st.farg}" opacity=".24"/>
+        <polyline points="${b.map((v, q) => `${X(q * 3).toFixed(1)},${Y(v[2]).toFixed(1)}`).join(' ')}" fill="none" stroke="${st.farg}" stroke-width="2.5" stroke-linejoin="round"/>
+        ${prisLinje}${spann}
+      </g>
+      ${prick}
+      ${(() => { const vanster = !(iT(s.t50) && X(s.t50) < PL + 130); return `<text x="${vanster ? PL + 4 : W - PR}" y="${pt + (pt < PT + 30 ? 16 : -7)}" class="etikett-linje halo" text-anchor="${vanster ? 'start' : 'end'}" fill="var(--brass-text)">Ferrarin ${esc(mkr(res.pris[0]))}</text>`; })()}
+      <line class="kors" x1="0" x2="0" y1="${PT}" y2="${H - PB}" stroke="var(--muted)" stroke-width="1" style="display:none"/>
+    </svg><div class="tips num" style="display:none"></div></div>
+    <div class="expo-leg" style="margin-top:8px"><span><i style="background:${st.farg}"></i>Troligast</span><span><i style="background:${st.farg};opacity:.4"></i>Hälften av framtiderna</span><span><i style="background:${st.farg};opacity:.2"></i>8 av 10</span><span><i style="background:var(--brass)"></i>Ferrarins pris</span></div>
+  </figure>`;
+}
+function fanHover(e) {
+  const fig = e.target.closest?.('[data-fan]'); if (!fig || !FERR.res) return;
+  const res = FERR.res, s = res.strat[res.vald], svg = fig.querySelector('svg'), r = svg.getBoundingClientRect();
+  const W = 340, PL = 44, PR = 10, slut = Math.min(FM, Math.max(120, Math.ceil((isFinite(s.t90) ? s.t90 : FM) * 1.15 / 12) * 12));
+  const pt = e.touches ? e.touches[0] : e, x = (pt.clientX - r.left) / r.width * W;
+  const q = Math.max(0, Math.min(slut / 3, Math.round((x - PL) / (W - PL - PR) * slut / 3))), m = q * 3, xs = PL + m / slut * (W - PL - PR);
+  const kors = svg.querySelector('.kors'), tips = fig.querySelector('.tips'), v = s.band[q];
+  kors.setAttribute('x1', xs); kors.setAttribute('x2', xs); kors.style.display = '';
+  tips.innerHTML = `<b>${esc(fNar(m, { month: 'short', year: 'numeric' }))}</b> · om ${esc(arText(m))}<br>Troligast <b>${mkr(v[2])}</b><br>8 av 10: ${axM(v[0]).replace(' M', '')}–${mkr(v[4])}<br>Ferrarin ${mkr(res.pris[m])}`;
+  tips.style.display = ''; const vx = xs / W * r.width; tips.style.left = Math.min(Math.max(0, vx - 80), r.width - 170) + 'px';
+}
+function fanSlut(e) {
+  const fig = e.target.closest?.('[data-fan]'); if (!fig) return;
+  fig.querySelector('.kors').style.display = 'none'; fig.querySelector('.tips').style.display = 'none';
+}
+
+/* Alla strategier på samma skala: år till Ferrarin. Tunt streck = 8 av 10 framtider, tjockt = hälften, prick = troligast. */
+function ferrJmf(res) {
+  const L = fStrat().filter(x => res.strat[x.id]);
+  const max = Math.min(50, Math.max(10, Math.ceil(Math.max(...L.map(x => { const t = res.strat[x.id].t90; return isFinite(t) ? t / 12 : 50; })) / 5) * 5));
+  const P = ar => Math.min(100, ar / max * 100), tick = max <= 15 ? 5 : max <= 30 ? 10 : 10;
+  const linjer = Array.from({ length: Math.floor(max / tick) + 1 }, (_, i) => `<i class="fl" style="left:${P(i * tick)}%"></i>`).join('');
+  const rad = x => {
+    const r = res.strat[x.id], a = t => isFinite(t) ? t / 12 : 99, pil = !isFinite(r.t90) || a(r.t90) > max;
+    return `<button class="f-rad" data-fstrat="${x.id}" role="radio" aria-checked="${x.id === res.vald}" aria-pressed="${x.id === res.vald}"
+      aria-label="${esc(x.namn)}: troligast ${esc(arText(r.t50))}, med tur ${esc(arText(r.t10))}, med otur ${esc(arText(r.t90))}">
+      <span class="f-namn"><b>${esc(x.namn)}</b><small>${esc(x.under)}${x.niva === S.niva ? ' · din nivå' : ''}</small></span>
+      <span class="f-spar">${linjer}
+        <i class="f-w" style="left:${P(a(r.t10))}%;width:${P(a(r.t90)) - P(a(r.t10))}%;background:${x.farg}"></i>
+        <i class="f-b" style="left:${P(a(r.t25))}%;width:${Math.max(1.5, P(a(r.t75)) - P(a(r.t25)))}%;background:${x.farg}"></i>
+        <i class="f-p" style="left:${P(a(r.t50))}%;background:${x.farg}"></i>${pil ? '<i class="f-pil">›</i>' : ''}</span>
+      <span class="f-v num">${isFinite(r.t50) ? (r.t50 === 0 ? 'nu' : arTal(r.t50) + ' år') : '50+ år'}</span></button>`;
+  };
+  return `<div class="f-jmf" role="radiogroup" aria-label="Välj strategi">${L.map(rad).join('')}
+    <div class="f-axel"><span></span><span class="f-spar">${Array.from({ length: Math.floor(max / tick) + 1 }, (_, i) => `<small style="left:${P(i * tick)}%">${i * tick}${i === Math.floor(max / tick) ? ' år' : ''}</small>`).join('')}</span><span></span></div></div>`;
+}
+
+function ferrHero(res) {
+  const s = res.strat[res.vald], st = fStrat().find(x => x.id === res.vald), info = FERR.info;
+  if (!FV.start && !FV.spar) return `<div class="kort f-hero"><div class="f-mal">${esc(info.modell)}</div><h3>Lägg in ett startkapital eller ett månadssparande</h3><p class="liten">Utan pengar i botten eller sparande kommer man aldrig fram.</p></div>`;
+  if (s.t50 === 0) return `<div class="kort f-hero"><div class="f-mal">${esc(info.modell)} · ${esc(mkr(res.pris0))}</div><div class="f-stor">I dag</div><p>Du har redan råd. Startkapitalet räcker till bilen.</p></div>`;
+  const om = isFinite(s.t50) ? `om ungefär <b class="num">${arTal(s.t50)}</b> år` : 'inte inom 50 år';
+  return `<div class="kort f-hero">
+    <div class="f-mal">${esc(info.modell)} · ${esc(mkr(res.pris0))}</div>
+    <div class="f-stor">${om}</div>
+    <p class="f-nar">Troligast runt <b>${esc(fNar(s.t50))}</b> med ${st.niva ? `nivå ${st.niva}, ${esc(st.namn)}` : 'en indexfond'}.</p>
+    <div class="f-tre num">
+      <span><small>Med tur</small><b>${esc(isFinite(s.t10) ? fNar(s.t10, { year: 'numeric' }) : '50+ år')}</b><small>${esc(arText(s.t10))}</small></span>
+      <span class="mitt"><small>Troligast</small><b>${esc(isFinite(s.t50) ? fNar(s.t50, { year: 'numeric' }) : '50+ år')}</b><small>${esc(arText(s.t50))}</small></span>
+      <span><small>Med otur</small><b>${esc(isFinite(s.t90) ? fNar(s.t90, { year: 'numeric' }) : '50+ år')}</b><small>${isFinite(s.t90) ? esc(arText(s.t90)) : 'inte inom 50 år'}</small></span></div>
+    <p class="liten" style="margin:12px 0 0">Chans att vara framme inom 5 år: <b>${pct(s.inom5, 0, false)}</b> · inom 10 år: <b>${pct(s.inom10, 0, false)}</b> · inom 20 år: <b>${pct(s.inom20, 0, false)}</b>.
+      På vägen faller pengarna typiskt som mest <b>${pct(-s.ras50, 0, false)}</b> någon gång, och i var tionde framtid <b>${pct(-s.ras90, 0, false)}</b>.</p>
+  </div>`;
+}
+
+function ferrResultat() {
+  const res = ferrRakna();
+  if (!res) return `<div class="kort tomt"><b>${FERR.info === false ? 'Kunde inte hämta bilpriset' : 'Räknar …'}</b>${FERR.info === false ? 'Kontrollera nätet och öppna sidan igen.' : ''}</div>`;
+  return res;
+}
+function ferrUppdatera() {
+  const res = ferrResultat(); if (typeof res === 'string') return;
+  const h = $('#f-hero'), f = $('#f-fan'), j = $('#f-jmf'), t = $('#f-tabell');
+  if (h) h.innerHTML = ferrHero(res); if (f) f.innerHTML = ferrFan(res); if (j) j.innerHTML = ferrJmf(res); if (t) t.innerHTML = ferrTabell(res);
+}
+function ferrTabell(res) {
+  return `<table class="f-tab num"><thead><tr><th>Strategi</th><th>Med tur</th><th>Troligast</th><th>Med otur</th><th>Inom 10 år</th><th>Typiskt ras</th><th>Avkastning per år*</th></tr></thead><tbody>
+    ${fStrat().filter(x => res.strat[x.id]).map(x => { const r = res.strat[x.id]; return `<tr${x.id === res.vald ? ' class="v"' : ''}><td>${esc(x.namn)}</td><td>${esc(arText(r.t10))}</td><td>${esc(arText(r.t50))}</td><td>${esc(arText(r.t90))}</td><td>${pct(r.inom10, 0, false)}</td><td>${pct(r.ras50, 0)}</td><td>${pct(r.cagr, 1)}</td></tr>`; }).join('')}
+  </tbody></table><p class="liten">*Snitt per år i kronor i det valda läget (${esc((FSCEN[FV.scen] || FSCEN.halva).namn.toLowerCase())}), före ISK-skatt.</p>`;
+}
+
+function renderFerrari() {
+  hamtaFerrari();
+  const info = FERR.info;
+  if (!info) return `<div class="kort tomt"><b>${info === false ? 'Kunde inte hämta bilpriset' : 'Hämtar bilpriset …'}</b>${info === false ? 'Kontrollera nätet och öppna sidan igen.' : ''}</div>`;
+  const res = ferrResultat(), sc = FSCEN[FV.scen] || FSCEN.halva, pris = FV.pris || info.pris_forval, isk = info.isk || {};
+  const chip = (falt, v, txt) => `<button class="f-chip" data-fval="${falt}:${v}" aria-pressed="${FV[falt] === v}">${txt}</button>`;
+  const fx = info.valuta?.EUR;
+  let h = `${sekHuvud(0, 'Ferrarimålet', 'hur länge till bilen?')}
+    <div id="f-hero">${typeof res === 'string' ? res : ferrHero(res)}</div>
+    <div class="sek">${sekHuvud(1, 'Dina val')}
+    <div class="kort f-val">
+      <div class="falt"><label for="f-start">Startkapital</label><input id="f-start" inputmode="numeric" value="${esc(nf(FV.start))}" autocomplete="off">
+        <div class="f-chips">${chip('start', 100000, '100 000')}${chip('start', 500000, '500 000')}${chip('start', 1000000, '1 milj')}${chip('start', 2000000, '2 milj')}</div></div>
+      <div class="falt"><label for="f-spar">Sparar varje månad</label><input id="f-spar" inputmode="numeric" value="${esc(nf(FV.spar))}" autocomplete="off">
+        <div class="f-chips">${chip('spar', 0, 'Inget')}${chip('spar', 2000, '2 000')}${chip('spar', 5000, '5 000')}${chip('spar', 10000, '10 000')}</div></div>
+      <div class="falt"><label>Hur bra blir framtiden?</label>
+        <div class="f-chips seg">${Object.entries(FSCEN).map(([id, x]) => chip('scen', id, x.namn)).join('')}</div>
+        <p class="liten" style="margin:2px 0 0">${esc(sc.text)}</p></div>
+      <div class="falt"><label for="f-pris">Bilens pris i dag</label><input id="f-pris" inputmode="numeric" value="${esc(nf(pris))}" autocomplete="off">
+        <p class="liten" style="margin:0">Mitten av ${info.annonser.length} annonser ${esc(datumText(info.hamtad, { day: 'numeric', month: 'long', year: 'numeric' }))}: ${esc(mkr(info.pris_min))} till ${esc(mkr(info.pris_max))}.${FV.pris && FV.pris !== info.pris_forval ? ` <button class="lank" data-fval="pris:0">Tillbaka till ${esc(nf(info.pris_forval))} kr</button>` : ''}</p></div>
+      <div class="falt"><label>Bilens pris ändras per år</label>
+        <div class="f-chips">${chip('prisar', -3, '−3 %')}${chip('prisar', 0, 'Står still')}${chip('prisar', 3, '+3 %')}</div></div>
+      <label class="f-check"><input type="checkbox" id="f-skatt" ${FV.skatt ? 'checked' : ''}> <span>Dra ISK-skatt <small>${pct(isk.skatt, 3, false)} per år på det som är över ${esc(nf(isk.fribelopp))} kr (${esc(isk.ar)})</small></span></label>
+    </div></div>
+    <div class="sek">${sekHuvud(2, 'Så kan pengarna växa', typeof res === 'string' ? '' : esc(fStrat().find(x => x.id === res.vald)?.namn || ''))}
+      <div class="kort" style="padding:14px 14px 12px"><div id="f-fan">${typeof res === 'string' ? '' : ferrFan(res)}</div>
+      <p class="liten" style="margin:8px 0 0">Dra fingret över grafen för värden. Den streckade linjen är bilens pris.</p></div></div>
+    <div class="sek">${sekHuvud(3, 'Alla strategier', 'tryck för att välja')}
+      <div class="kort" style="padding:14px 14px 10px"><div id="f-jmf">${typeof res === 'string' ? '' : ferrJmf(res)}</div>
+      <p class="liten" style="margin:10px 0 0">År till Ferrarin. Prick: troligast. Tjockt streck: hälften av framtiderna. Tunt streck: 8 av 10. Allt med samma startkapital, sparande och läge.</p>
+      <details class="f-det"><summary>Visa som tabell</summary><div id="f-tabell">${typeof res === 'string' ? '' : ferrTabell(res)}</div></details></div></div>
+    <div class="sek">${sekHuvud(4, 'Så räknar vi')}
+      <div class="kort f-om">
+      <p>Vi tar strategiernas verkliga månader från ${esc(FERR.bas ? fNarDatum(FERR.bas.fran) : 'augusti 2001')} till ${esc(FERR.bas ? fNarDatum(FERR.bas.till) : 'december 2026')} (backtest, efter courtage), räknade i kronor med dollarkursen varje månad. Ur dem drar vi ${nf(FN)} möjliga framtider, i block om ungefär ett år så att dåliga perioder hänger ihop. Varje framtid går månad för månad: avkastning, ${FV.skatt ? 'ISK-skatt, ' : ''}ditt sparande, och så kollar vi om pengarna räcker till bilen.</p>
+      <p><b>Med tur</b> betyder att var tionde framtid går fortare. <b>Med otur</b> att var tionde går långsammare. Det kan bli ännu sämre än så. Ingen strategi lovar något, och ett test säger bara hur det hade gått.</p>
+      <p>Bilpriset är mitten av ${info.annonser.length} annonser för begagnade 812 Superfast (årsmodell 2018–2020) som vi läste av ${esc(datumText(info.hamtad, { day: 'numeric', month: 'long', year: 'numeric' }))}. ${fx ? `Euro är omräknat till ${esc(nf(fx.kurs, 2))} kr (kurs ${esc(datumText(fx.datum, { day: 'numeric', month: 'short' }))}).` : ''} Specialbyggen, GTS och Competizione är inte med. Norska annonser är inte heller med, eftersom norska bilpriser innehåller norsk bilskatt.</p>
+      <details class="f-det"><summary>Annonserna</summary><ul class="f-ann">${info.annonser.map(a => `<li><span><b>${esc(a.land)}</b> · ${esc(a.forsta_reg.slice(0, 4))} · ${esc(nf(a.km))} km<small>${esc(a.saljare)} på <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.sajt)}</a>${a.anm ? ` · ${esc(a.anm)}` : ''}</small></span><span class="num">${esc(nf(a.pris_sek))} kr${a.valuta !== 'SEK' ? `<small>${esc(nf(a.pris))} ${esc(a.valuta)}</small>` : ''}</span></li>`).join('')}</ul>
+        <p class="liten">Kontroll: AutoScout24:s snittpris för årsmodell 2019 och 2020 var ${esc(nf(info.kontroll.snitt_eur['2019']))} och ${esc(nf(info.kontroll.snitt_eur['2020']))} euro (${esc(info.kontroll.kalla)}). Köper man i Tyskland tillkommer frakt och svensk registrering.</p></details>
+      </div></div>`;
+  return h;
+}
+const fNarDatum = ym => datumText(ym + '-15', { month: 'long', year: 'numeric' });
+
 /* ---------------------------------------------------------------- notiser */
 const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function notisRuta() {
@@ -767,7 +1045,8 @@ function livePris(sym, p) {
 /* ---------------------------------------------------------------- ritning och händelser */
 function rita() {
   if (!S.data) return;
-  renderIdag(); renderAktier(); renderPortfolj();
+  renderIdag(); renderAktier();
+  if (!document.activeElement?.matches?.('#v-portfolj input')) renderPortfolj();
   if (S.flik !== 'mer' || !document.activeElement || !document.activeElement.matches('#v-mer input')) renderMer();
   liveStatus();
   $('#kalla').textContent = S.data.kalla || '';
@@ -781,17 +1060,21 @@ function byt(flik) {
   S.flik = flik;
   document.querySelectorAll('.vy').forEach(v => v.classList.toggle('aktiv', v.id === 'v-' + flik));
   document.querySelectorAll('.meny button').forEach(b => b.toggleAttribute('aria-current', b.dataset.flik === flik));
-  if (location.hash.slice(1) !== flik) history.replaceState(null, '', '#' + flik);
+  const hash = flik === 'portfolj' && S.pvy === 'ferrari' ? 'ferrari' : flik;
+  if (location.hash.slice(1) !== hash) history.replaceState(null, '', '#' + hash);
   window.scrollTo({ top: 0 });
 }
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-flik],[data-ga],[data-filter],[data-aktie],[data-niva],[data-vniva],#visa-fler,#ark-bak,.stang,#notis-pa,#notis-av,#stor-text,#las-om');
+  const el = e.target.closest('[data-flik],[data-ga],[data-filter],[data-aktie],[data-niva],[data-vniva],[data-pvy],[data-fstrat],[data-fval],#visa-fler,#ark-bak,.stang,#notis-pa,#notis-av,#stor-text,#las-om');
   if (!el) return;
   if (el.dataset.flik) return byt(el.dataset.flik);
   if (el.dataset.filter) { e.preventDefault(); S.filter = S.filter === el.dataset.filter ? 'alla' : el.dataset.filter; S.visa = 40; LS.set('filter', S.filter); if (el.dataset.ga) byt(el.dataset.ga); renderAktier(); return; }
   if (el.dataset.ga) return byt(el.dataset.ga);
   if (el.dataset.aktie) return oppnaAktie(el.dataset.aktie);
   if (el.dataset.vniva) { S.vniva = +el.dataset.vniva; renderPortfolj(); return; }
+  if (el.dataset.pvy) { S.pvy = el.dataset.pvy; LS.set('pvy', S.pvy); renderPortfolj(); history.replaceState(null, '', S.pvy === 'ferrari' ? '#ferrari' : '#portfolj'); return; }
+  if (el.dataset.fstrat) { FV.strat = el.dataset.fstrat; fSpara(); renderPortfolj(); return; }
+  if (el.dataset.fval) { const [f, v] = el.dataset.fval.split(':'); FV[f] = f === 'scen' ? v : +v || (f === 'pris' ? null : 0); fSpara(); renderPortfolj(); return; }
   if (el.dataset.niva) { S.niva = +el.dataset.niva; S.vniva = S.niva; LS.set('niva', S.niva); rita(); if (LS.get('reg', null)) slaPaNotiser(); return; }
   if (el.id === 'visa-fler') { S.visa += 60; renderAktier(); return; }
   if (el.id === 'ark-bak' || el.classList.contains('stang')) return stangArk();
@@ -801,25 +1084,33 @@ document.addEventListener('click', e => {
   if (el.id === 'las-om') { LS.del('nyckel'); LS.del('cache'); location.reload(); }
 });
 document.addEventListener('input', e => {
+  if (['f-start', 'f-spar', 'f-pris'].includes(e.target.id)) {
+    const v = +e.target.value.replace(/[^\d]/g, ''), f = e.target.id.slice(2);
+    FV[f] = f === 'pris' ? (v >= 10000 ? v : FV.pris) : v; fSpara();
+    clearTimeout(FERR.vanta); FERR.vanta = setTimeout(ferrUppdatera, 250); return;
+  }
   if (e.target.id === 'sok') { S.sok = e.target.value; S.visa = 40; const pos = e.target.selectionStart; renderAktier(); const s = $('#sok'); s.focus(); s.setSelectionRange(pos, pos); }
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'kapital') { const v = +e.target.value.replace(/[^\d]/g, ''); if (v > 0) { S.kapital = v; LS.set('kapital', v); rita(); } }
+  if (['f-start', 'f-spar', 'f-pris'].includes(e.target.id)) { clearTimeout(FERR.vanta); e.target.blur(); renderPortfolj(); return; }
+  if (e.target.id === 'f-skatt') { FV.skatt = e.target.checked; fSpara(); ferrUppdatera(); return; }
   if (e.target.id === 'finnhub') { LS.set('finnhub', e.target.value.trim()); realtid(); }
   if (e.target.id === 'enhet') LS.set('namn', e.target.value.trim());
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') stangArk(); });
-['pointermove', 'touchmove'].forEach(t => document.addEventListener(t, e => { kurvHover(e); jmfHover(e); }, { passive: true }));
-['pointerleave', 'touchend', 'pointerout'].forEach(t => document.addEventListener(t, e => { if (e.type !== 'pointerout' || !e.relatedTarget?.closest?.('[data-kurva],[data-jmf]')) { kurvSlut(e); jmfSlut(e); } }, { passive: true }));
+['pointermove', 'touchmove'].forEach(t => document.addEventListener(t, e => { kurvHover(e); jmfHover(e); fanHover(e); }, { passive: true }));
+['pointerleave', 'touchend', 'pointerout'].forEach(t => document.addEventListener(t, e => { if (e.type !== 'pointerout' || !e.relatedTarget?.closest?.('[data-kurva],[data-jmf],[data-fan]')) { kurvSlut(e); jmfSlut(e); fanSlut(e); } }, { passive: true }));
 addEventListener('mnc-data', () => visa(window.MNC_DATA));
-addEventListener('hashchange', () => { const f = location.hash.slice(1); if (['idag', 'aktier', 'portfolj', 'mer'].includes(f)) byt(f); });
+const ferrHash = f => { if (f !== 'ferrari') return f; S.pvy = 'ferrari'; LS.set('pvy', 'ferrari'); return 'portfolj'; };
+addEventListener('hashchange', () => { const f = ferrHash(location.hash.slice(1)); if (['idag', 'aktier', 'portfolj', 'mer'].includes(f)) { byt(f); if (f === 'portfolj' && S.data) renderPortfolj(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) hamta(true); });
 setInterval(() => { if (!document.hidden) { const el = $('#nedrakning'); if (el && S.data) el.textContent = '⏱ ' + nedrakning(S.data); liveStatus(); } }, 15000);
 setInterval(() => { if (!document.hidden && !PREVIEW) hamta(true); }, 60000);
 
 /* ---------------------------------------------------------------- start */
 async function start() {
-  const f = location.hash.slice(1);
+  const f = ferrHash(location.hash.slice(1));
   if (PREVIEW) { $('#app').classList.remove('dold'); if (['idag', 'aktier', 'portfolj', 'mer'].includes(f)) byt(f); visa(window.MNC_DATA); return; }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   S.key = await sparadNyckel().catch(() => null);
