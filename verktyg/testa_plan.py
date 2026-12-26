@@ -15,7 +15,7 @@ IX = pd.DatetimeIndex(DAGAR)
 SIG = 300                                                     # signaldag
 
 
-def kor(l, bana, lagsta=None, steg=1, slut=N, rang=.9):
+def kor(l, bana, lagsta=None, hogsta=None, steg=1, slut=N, rang=.9):
     """Aktien X följer bana (från signaldagen), nio andra aktier står stilla."""
     rng = np.random.default_rng(1)
     c = 100 * np.exp(np.cumsum(rng.normal(0, .01, N)))
@@ -24,8 +24,11 @@ def kor(l, bana, lagsta=None, steg=1, slut=N, rang=.9):
     c[SIG:] = 100 * np.maximum([bana(k) for k in range(N - SIG)], .1)
     A = pd.DataFrame({"X": c, **{f"S{i}": np.full(N, 50.0) for i in range(9)}}, IX)
     lag = pd.DataFrame(1.0, IX, A.columns)
+    hog = lag.copy()
     for k, v in (lagsta or {}).items():
         lag.iloc[SIG + k, 0] = v / A.iloc[SIG + k, 0]
+    for k, v in (hogsta or {}).items():
+        hog.iloc[SIG + k, 0] = v / A.iloc[SIG + k, 0]
     p = dict(lista=l, s="X", signal=str(IX[SIG].date()), listad=str(IX[SIG].date()), status="ny", kop_dag=None, v=1.0, b=1.0, rang=rang)
     st = dict(poster=[p], version=R.VERSION, start="2024-01-01")
     u = pd.DataFrame(dict(namn=A.columns, bors="Stockholm", avanza=1.0), A.columns)
@@ -34,7 +37,7 @@ def kor(l, bana, lagsta=None, steg=1, slut=N, rang=.9):
         g.u, g.st, g.B = u, st, R._json("rek_bevis.json")
         a = A.iloc[:n + 1]
         m = R.signaler(a, a, a * 0 + 1e6, False)
-        g.mat = {"Stockholm": dict(m, lag=lag.iloc[:n + 1])}
+        g.mat = {"Stockholm": dict(m, lag=lag.iloc[:n + 1], hog=hog.iloc[:n + 1])}
         g.folj_upp()
     s60 = float(np.log(A.X).diff().rolling(60, min_periods=45).std().iloc[SIG])
     return p, s60, A.X
@@ -73,6 +76,18 @@ for steg in (1, 3):                                            # samma svar oavs
     # 7. långsiktig och stark: förlängs ett halvår efter dag 252
     p, _, _ = kor("lang", lambda k: 1.002 ** k, steg=steg)
     assert p.get("forlangd", 0) >= 1 and p["status"] == "aktiv", p
+    # 8. säljtrigger: når nivån på dagens högsta dag 20, hälften säljs där och resten på säljdagen
+    p, s60, x = kor("kort", lambda k: 1 + .001 * k if k < 30 else 1.03 - .003 * (k - 30), hogsta={20: 200}, steg=steg)
+    assert p["halv"]["dag"] == str(IX[SIG + 20].date()) and p["ut_dag"] == str(IX[SIG + 64].date()), p
+    niva = round(3 * (s60 * float(np.log(x).diff().rolling(252, min_periods=200).std().iloc[SIG + 1]) * 63) ** .5, 2)
+    assert abs(p["trigger"] - niva) <= .011, (p["trigger"], niva)
+    lika(p["halv"]["kurs"], p["kop_kurs"] * (1 + p["trigger"]))
+    lika(R.utfall(p), .5 * p["trigger"] + .5 * (x.iloc[SIG + 64] / x.iloc[SIG + 1] - 1))
+    # 9. samma bana utan toppen: triggern nås aldrig. Långsiktiga har ingen trigger
+    p, _, x = kor("kort", lambda k: 1 + .001 * k if k < 30 else 1.03 - .003 * (k - 30), steg=steg)
+    assert "halv" not in p and abs(R.utfall(p) - p["v"] + 1) < 1e-12, p
+    p, _, _ = kor("lang", lambda k: 1.002 ** k, steg=steg)
+    assert p["trigger"] is None and "halv" not in p, p
 for x, y in ((29.88, 29.8), (314.67, 314), (1.956, 1.95), (0.8149, .814), (1234, 1230)):
     lika(R.jamnt(x), y)
 lika(R.sakerhet(.02, .02)["poang"], round(100 / (1 + np.exp(.658 + 1.555 * np.log(.02 * 252 ** .5)))))
@@ -93,4 +108,77 @@ for l in R.LISTOR:
     lika(n["hog"], (1 + n["snitt"]) * np.exp(-s_ ** 2 / 2 + s_ * z[90]) - 1)
 p, _, x = kor("medel", lambda k: 1.002 ** k)
 assert p["vantad"] and .02 < p["vantad"]["snitt"] < .12 and abs(p["prov_v"] - (x.iloc[SIG + 21 + 126] / x.iloc[SIG + 21] - 1)) < 1e-9, p
+
+
+# --------------------------------------------------------------------------- egna innehav och köporder
+def granskning(bana, hog=None, lag=None, slut=200, splitar=(), l="medel", poster=()):
+    """En granskning där aktien X följer bana(k) från dag SIG och börsen i övrigt står stilla. splitar: [(steg, kvot)], kurserna är som hos Yahoo omräknade bakåt."""
+    n = SIG + slut + 1
+    c = np.r_[[100 * .9997 ** (SIG - i) * (1 + .01 * (-1) ** i) for i in range(SIG)], [100 * bana(k) for k in range(slut + 1)]]
+    A = pd.DataFrame({"X": c, **{f"S{i}": np.full(n, 50.0) for i in range(9)}}, IX[:n])
+    H, L = pd.DataFrame(1.0, A.index, A.columns), pd.DataFrame(1.0, A.index, A.columns)
+    for k, v in (hog or {}).items():
+        H.iloc[SIG + k, 0] = v / c[SIG + k]
+    for k, v in (lag or {}).items():
+        L.iloc[SIG + k, 0] = v / c[SIG + k]
+    g = R.Granskning.__new__(R.Granskning)
+    g.u, g.nu, g.akt = pd.DataFrame(dict(namn=A.columns, bors="Stockholm", valuta="SEK"), A.columns), dt.datetime(2030, 1, 1), {}
+    g.mat = {"Stockholm": dict(R.signaler(A, A, A * 0 + 1e6, False), hog=H, lag=L)}
+    ra = pd.DataFrame(dict(C=c, A=c), A.index)
+    ra.attrs["splitar"] = [(str(IX[SIG + k].date()), q) for k, q in splitar]
+    g.k = R.Kalla()
+    g.k.d["kurs"] = {"X": ra, "BORTA.ST": ra, "TOM.ST": None}
+    return g
+
+
+D = lambda k: str(IX[SIG + k].date())  # noqa: E731
+inn = lambda **x: dict(dict(s="X", lista="medel", valuta="SEK", antal=11, kop_dag=D(0), kop_kurs=100.0, tp_procent=.5, halv_sald=None), **x)  # noqa: E731
+rad = lambda g, **x: R.innehav_besked([inn(**x)], g)[0]  # noqa: E731
+lugn = lambda k: 1 + .0002 * k  # noqa: E731
+b = rad(granskning(lugn, slut=50))
+assert b["lage"] == "behall" and b["trigger_kurs"] == 150 and b["trigger_antal"] == 5 and b["prova_dag"] == R.handelsdag(D(0), 126, "Stockholm") and b["handelse"] is None, b
+lika(b["utveckling"], .01), lika(b["varde"], 11 * 101), lika(b["broms_kurs"], 80, .01)
+# triggern räknas från den egna köpkursen, inte från listans
+b = rad(granskning(lugn, hog={30: 151}, slut=32))
+assert b["lage"] == "salj_halften" and b["handelse"] == f"trigger:{D(30)}" and "Sälj 5 av dina 11 aktier" in b["text"], b
+assert rad(granskning(lugn, hog={30: 151}, slut=32), kop_kurs=120.0)["lage"] == "behall"
+assert rad(granskning(lugn, hog={30: 151}, slut=60))["lage"] == "behall"                       # toppen var kort och kursen föll tillbaka: ordern ligger kvar
+b = rad(granskning(lugn, hog={30: 151}, slut=32), halv_sald=dict(dag=D(30), kurs=150, antal=5))
+assert b["lage"] == "behall" and b["antal"] == 6 and "Hälften är såld" in b["text"], b
+b = rad(granskning(lugn, hog={30: 151}, slut=32), antal=1)
+assert b["lage"] == "behall" and "ensam aktie" in b["text"], b
+assert rad(granskning(lugn, hog={30: 900}, slut=32), lista="lang")["trigger_kurs"] is None
+# nödbroms från den egna köpkursen, aldrig för raketer, och släpper om kursen hämtar sig
+fall = lambda k: 1 if k < 20 else .79  # noqa: E731
+b = rad(granskning(fall, slut=22))
+assert b["lage"] == "salj" and b["typ"] == "broms" and b["handelse"] == f"broms:{D(20)}" and b["salj_dag"] == R.handelsdag(D(22), 1, "Stockholm"), b
+assert rad(granskning(fall, slut=22), kop_kurs=90.0)["lage"] == "behall" and rad(granskning(fall, slut=22), lista="kort")["typ"] != "broms"
+assert rad(granskning(lambda k: 1 if k < 20 else .79 if k < 30 else .95, slut=40))["lage"] == "behall"
+# säljdag: svag säljs, stark förlängs
+b = rad(granskning(lambda k: 1 - .0005 * k, slut=126))
+assert b["lage"] == "salj" and b["handelse"].startswith("tid:") and b["klarar"] < 3, b
+b = rad(granskning(lambda k: 1 - .0005 * k, slut=120))
+assert b["lage"] == "snart" and b["dagar_kvar"] <= 10, b
+b = rad(granskning(lambda k: 1.001 ** k, slut=130))
+assert b["lage"] == "behall" and b["typ"] == "forlangd" and b["forlangd"] == 1 and b["prova_dag"] == R.handelsdag(R.handelsdag(D(0), 126, "Stockholm"), 126, "Stockholm"), b
+# split 2:1 efter köpet: 11 aktier för 200 kr är 22 för 100. Har användaren redan räknat om ändras inget
+g = granskning(lugn, hog={30: 151}, slut=32, splitar=[(10, 2.0)])
+b, b2 = rad(g, kop_kurs=200.0), rad(g, kop_kurs=100.0, antal=22)
+assert b["split"] == 2 and b["trigger_kurs"] == 150 and b["antal"] == 22 and b["trigger_antal"] == 11 and b2["split"] is None and b2["trigger_kurs"] == 150 and b2["antal"] == 22, (b, b2)
+# aktier utanför listorna och trasiga rader fäller inte resten
+r = R.innehav_besked([inn(s="BORTA.ST"), inn(s="TOM.ST"), dict(s="X", lista="medel"), inn()], granskning(lugn, slut=50))
+assert [x["lage"] for x in r] == ["behall", "saknas", "saknas", "behall"] and len(r[0]["krav"]) == 2, r
+# köporder
+best = lambda g, **x: R.order_besked([dict(dict(s="X", lista="medel", valuta="SEK", antal=10, order_kurs=97.0, lagd_dag=D(0)), **x)], g)[0]  # noqa: E731
+assert best(granskning(lugn, slut=5))["lage"] == "giltig" and best(granskning(lugn, slut=21))["lage"] == "for_sent"
+b = best(granskning(lugn, lag={3: 96.5}, slut=5))
+assert b["lage"] == "gick_in" and b["handelse"] == f"gick_in:{D(3)}", b
+assert best(granskning(lugn, lag={0: 96.5}, slut=5))["lage"] == "giltig"                          # samma dag som ordern lades räknas inte
+# --------------------------------------------------------------------------- utan granskning ska felet vara tydligt
+R.SENASTE = None
+try:
+    R.innehav_besked([inn()])
+    raise AssertionError("borde ha klagat")
+except RuntimeError:
+    pass
 print("alla planprov godkända")

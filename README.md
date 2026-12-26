@@ -98,7 +98,10 @@ krypterat med familjekoden. Bevakningen (`motor/konton.py`) sparar kontona i kry
 per innehav och köporder efter kvällens listor, skickar push och mejl när ett besked ändras, och skriver varje persons
 fil `konto/<id>.json` krypterad med personens egen nyckel. Med koden går kontot att hämta till en ny telefon. Mejl
 skickas från en egen adress när hemligheten `MNC_MEJL` ("adress app-lösenord") finns, annars bara push. Nivåer som
-räknas på personens egen köpkurs (säljtrigger, nödbroms) kommer från motorn, aldrig från appen.
+räknas på personens egen köpkurs (säljtrigger, nödbroms) kommer från motorn, aldrig från appen. Från Granskaren 1.4 räknar motorn beskeden med
+`R.innehav_besked` och `R.order_besked` (egen köpkurs och köpdag, säljtrigger för Mellannivå och Raketer, nödbroms,
+säljdag och förlängning) och notiserna skickas en gång per `handelse`. Innehavets `antal` är det ursprungliga köpet;
+sålda aktier samlas i `halv_sald`. Köpnotiser skickas bara för `toppval`.
 
 **Ferrarimålet:** under Portföljer finns en växel till Ferrarimålet, som räknar hur länge det tar tills kapitalet räcker
 till en begagnad Ferrari 812 Superfast. Strategiernas backtestade månader (aug 2001–dec 2026) räknas om till kronor med

@@ -54,6 +54,19 @@ for p in st["poster"]:
         fore = k.A[(k.index >= dag) & (k.index < pd.Timestamp(p["ut_dag"]))]
         assert fore.iloc[-1] / a[dag] * k.C[dag] / p["kop_kurs"] <= .801, p
     fel += abs(v - p["v"]) > .002 * steg and print("avviker", p["s"], p["lista"], round(v, 4), round(p["v"], 4)) is None
+for p in (p for p in st["poster"] if p.get("trigger")):            # säljtriggern: nåddes den verkligen den dagen, och inte tidigare?
+    k = HEL.d["kurs"][p["s"]]
+    if "H" in k:
+        x = k.H[(k.index > pd.Timestamp(p["kop_dag"])) & (k.index <= pd.Timestamp(p["uppd"]))] / (p["kop_kurs"] * (1 + p["trigger"]))
+        forst = str(x.index[x >= 1.0005][0].date()) if (x >= 1.0005).any() else None
+        fel += forst != p.get("halv", {}).get("dag") and not (x.between(.9995, 1.0005)).any() and print("trigger avviker", p["s"], forst, p.get("halv")) is None
+egna = [p for p in st["poster"] if p["status"] == "aktiv" and not p.get("salj_nu") and not p.get("fornyad")]      # råden för egna innehav ska säga samma sak som listan
+raden = R.innehav_besked([dict(s=p["s"], lista=p["lista"], valuta="", antal=10, kop_dag=p["kop_dag"], kop_kurs=p["kop_kurs"], tp_procent=p.get("trigger"),
+                               halv_sald=dict(dag=p["halv"]["dag"], kurs=p["halv"]["kurs"], antal=5) if p.get("halv") else None) for p in egna])
+for p, b in zip(egna, raden):
+    ok = abs(b["avk"] - p["v"] + 1) < .003 and b["prova_dag"] == p["salj_senast"] and b["forlangd"] == p.get("forlangd", 0) and b["lage"] in ("behall", "snart")
+    fel += not ok and print("innehav avviker", p["s"], p["lista"], p["v"] - 1, p["salj_senast"], b) is None
+print("råd för egna innehav jämförda med listan:", len(egna), pd.Series([b["lage"] for b in raden]).value_counts().to_dict())
 dub = P[P.status != "avslutad"].duplicated(["lista", "s"]).sum()
 hall = P[(P.status == "avslutad") & P.kop_dag.notna()].apply(lambda r: np.busday_count(r.kop_dag, r.ut_dag), axis=1)
 snitt = {}

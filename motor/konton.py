@@ -42,8 +42,9 @@ N_P256 = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
 SE = ZoneInfo("Europe/Stockholm")
 MAX_MEJL_PER_DAG = 6
 LISTNAMN = dict(lang="Långsiktigt", medel="Mellannivå", kort="Raketer")
-# lägen som inte är värda en notis (allt annat är ett besked att agera på)
-TYSTA = {"behall", "okand", "giltig", "vanta", "ej_kopt"}
+# Reservens lägen som inte är värda en notis. Motorns egna besked (Granskaren 1.4) säger själva vad som ska meddelas
+# med fältet handelse: en nyckel som är oförändrad så länge samma råd gäller, null = ingen notis.
+TYSTA = {"behall", "okand", "giltig", "vanta", "ej_kopt", "saknas"}
 
 
 def logg(*a):
@@ -380,6 +381,19 @@ def besked_order(o, data):
     return b
 
 
+def _motor(R, namn, poster):
+    """Motorns egna besked från personens köpkurs och köpdag (Granskaren 1.4). Ett läge 'saknas' lämnas åt reserven."""
+    fn = getattr(R, namn, None)
+    if not fn or not poster:
+        return [None] * len(poster)
+    try:
+        ut = fn([dict(p) for p in poster])
+        return [b if isinstance(b, dict) and b.get("lage") not in (None, "saknas") else None for b in ut]
+    except Exception as e:  # noqa: BLE001  reserven tar över
+        logg(namn, "misslyckades:", repr(e)[:200])
+        return [None] * len(poster)
+
+
 def besked_och_notiser(ut, data, R=None, cfg=None, valutor=None):
     """Körs i rek-processen efter dagens listor: besked per innehav och order, notiser på nya besked."""
     s = hemlis()
@@ -387,37 +401,31 @@ def besked_och_notiser(ut, data, R=None, cfg=None, valutor=None):
         return 0
     st, B = las_lager(ut, s), las_besked(ut, s)
     skickat, idag = B.get("skickat") or {}, dt.datetime.now(SE).date().isoformat()
-    fn = getattr(R, "innehav_besked", None)
     topp = [(L.get("id"), a) for L in data.get("listor", []) for a in L.get("kop") or []
-            if a.get("toppval") and (a.get("trigger") or {}).get("lage") in ("kop", "nara")]
+            if (a.get("toppval") or {}).get("id") and (a.get("trigger") or {}).get("lage") in ("kop", "nara")]
     nya = {}
     for i, k in st["konton"].items():
-        egna = {}
-        if fn:
-            try:
-                egna = {h["id"]: b for h, b in zip(k["innehav"], fn(k["innehav"]))}
-            except Exception as e:  # noqa: BLE001  reserven tar över
-                logg("innehav_besked misslyckades:", repr(e)[:200])
-        inn = {h["id"]: egna.get(h["id"]) or besked_innehav(h, data) for h in k["innehav"]}
-        ordr = {o["id"]: besked_order(o, data) for o in k["order"]}
+        inn = {h["id"]: b for h, b in zip(k["innehav"], _motor(R, "innehav_besked", k["innehav"]))}
+        ordr = {o["id"]: b for o, b in zip(k["order"], _motor(R, "order_besked", k["order"]))}
+        inn = {h["id"]: inn.get(h["id"]) or besked_innehav(h, data) for h in k["innehav"]}
+        ordr = {o["id"]: ordr.get(o["id"]) or besked_order(o, data) for o in k["order"]}
         sk, rader = set(skickat.get(i) or []), []
-        for h in k["innehav"]:
-            b = inn[h["id"]]
-            nyck = f"i|{h['id']}|{b.get('lage')}|{b.get('datum') or ''}"
-            if b.get("lage") not in TYSTA and nyck not in sk:
-                rader.append((f"{h.get('namn') or h['s']}: {b.get('rubrik') or 'Besked'}", b.get("text") or ""))
-                sk.add(nyck)
-        for o in k["order"]:
-            b = ordr[o["id"]]
-            nyck = f"o|{o['id']}|{b.get('lage')}"
-            if b.get("lage") not in TYSTA and nyck not in sk:
-                rader.append((f"{o.get('namn') or o['s']}: {b.get('rubrik') or 'Köporder'}", b.get("text") or ""))
-                sk.add(nyck)
+        for typ, poster, B_ in (("i", k["innehav"], inn), ("o", k["order"], ordr)):
+            for p in poster:
+                b = B_[p["id"]]
+                if "handelse" in b:                                         # motorns besked: handelse styr notisen
+                    nyck = f"{typ}|{p['id']}|{b['handelse']}" if b.get("handelse") else None
+                else:                                                       # reserven: nytt läge = ny notis
+                    nyck = f"{typ}|{p['id']}|{b.get('lage')}|{b.get('datum') or ''}" if b.get("lage") not in TYSTA else None
+                if nyck and nyck not in sk:
+                    rader.append((f"{p.get('namn') or p['s']}: {b.get('rubrik') or 'Besked'}", b.get("text") or ""))
+                    sk.add(nyck)
         for lid, a in topp:
-            nyck = f"t|{lid}|{a['s']}|{a.get('signal') or ''}"
+            nyck = f"t|{a['toppval']['id']}"
             if nyck not in sk:
-                skal = (a.get("toppval") or {}).get("skal") or ""
-                rader.append((f"Riktigt bra köp: {a.get('namn')}", f"Ny på {LISTNAMN.get(lid, lid)}. {skal}".strip()))
+                skal = a["toppval"].get("skal") or ""
+                rader.append((f"Riktigt bra köp: {a.get('namn')}", f"Ny på {LISTNAMN.get(lid, lid)}. {skal} Även ett toppval går ner i "
+                              "ungefär fyra fall av tio, så följ planen i aktiens blad.".replace("  ", " ")))
                 sk.add(nyck)
         notiser = (B["konton"].get(i) or {}).get("notiser", [])
         if rader:

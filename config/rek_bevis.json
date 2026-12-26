@@ -397,7 +397,71 @@
    }
   ],
   "krav": 11,
-  "klarade": 10
+  "klarade": 10,
+  "trigger": [
+   {
+    "lista": "medel",
+    "svangningar": 3,
+    "andel": 0.5,
+    "nadd": 0.174,
+    "av_tio": "två",
+    "chans": [
+     [
+      0.45,
+      0.24
+     ],
+     [
+      0.65,
+      0.18
+     ],
+     [
+      0.8,
+      0.15
+     ],
+     [
+      9,
+      0.14
+     ]
+    ],
+    "kostnad": -0.4,
+    "vanlig_niva": 0.61,
+    "hogre_sen": 0.59,
+    "antal": 25247,
+    "jamnare": 0.12,
+    "lagre_niva_kostnad": -0.8
+   },
+   {
+    "lista": "kort",
+    "svangningar": 3,
+    "andel": 0.5,
+    "nadd": 0.305,
+    "av_tio": "tre",
+    "chans": [
+     [
+      0.45,
+      0.35
+     ],
+     [
+      0.65,
+      0.28
+     ],
+     [
+      0.8,
+      0.27
+     ],
+     [
+      9,
+      0.2
+     ]
+    ],
+    "kostnad": -1.1,
+    "vanlig_niva": 0.47,
+    "hogre_sen": 0.61,
+    "antal": 5353,
+    "jamnare": 0.2,
+    "lagre_niva_kostnad": -1.7
+   }
+  ]
  },
  "vantad": {
   "modell": {
@@ -853,6 +917,17 @@
    ]
   }
  },
+ "toppval": {
+  "n": 711.0,
+  "over": 0.0555,
+  "t": 5.3987,
+  "upp": 0.6385,
+  "fall20": 0.0788,
+  "over_ovr": 0.0251,
+  "upp_ovr": 0.5845,
+  "visa": "5,5 %",
+  "visa_ovriga": "2,5 %"
+ },
  "listor": {
   "lang": {
    "chans": {
@@ -1136,6 +1211,36 @@
      "ras": 0.32,
      "upp": 0.572
     }
+   },
+   "trigger": {
+    "svangningar": 3,
+    "andel": 0.5,
+    "nadd": 0.174,
+    "av_tio": "två",
+    "chans": [
+     [
+      0.45,
+      0.24
+     ],
+     [
+      0.65,
+      0.18
+     ],
+     [
+      0.8,
+      0.15
+     ],
+     [
+      9,
+      0.14
+     ]
+    ],
+    "kostnad": -0.4,
+    "vanlig_niva": 0.61,
+    "hogre_sen": 0.59,
+    "antal": 25247,
+    "jamnare": 0.12,
+    "lagre_niva_kostnad": -0.8
    }
   },
   "kort": {
@@ -1388,6 +1493,36 @@
      "ras": 0.197,
      "upp": 0.577
     }
+   },
+   "trigger": {
+    "svangningar": 3,
+    "andel": 0.5,
+    "nadd": 0.305,
+    "av_tio": "tre",
+    "chans": [
+     [
+      0.45,
+      0.35
+     ],
+     [
+      0.65,
+      0.28
+     ],
+     [
+      0.8,
+      0.27
+     ],
+     [
+      9,
+      0.2
+     ]
+    ],
+    "kostnad": -1.1,
+    "vanlig_niva": 0.47,
+    "hogre_sen": 0.61,
+    "antal": 5353,
+    "jamnare": 0.2,
+    "lagre_niva_kostnad": -1.7
    }
   }
  }

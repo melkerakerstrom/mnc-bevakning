@@ -643,8 +643,9 @@ function rekPlan(a) {
     ${s.broms_text && !P.some(x => (x.text || '').includes(s.broms_text)) ? `<p class="liten">${esc(s.broms_text)}</p>` : ''}` : '';
   const sv = x => ({ 'Hur mycket': sk && ok(sk.max_andel) ? `högst ${pct(sk.max_andel, sk.max_andel * 100 % 1 ? 1 : 0, false)}` : '',
     'Äg': inn?.till_datum ? `till ${rekDag(inn.till_datum, { day: 'numeric', month: 'short', year: 'numeric' })}` : '',
-    'Sälj': s && (s.krav || []).length ? `${nf(s.klarar ?? 0, 0)} av 3 krav` : '' }[x.steg] || '');
-  return `<h3 class="rek-h">Planen</h3><div class="grupp rek-plan">${P.map(x => las(esc(x.steg), `<p>${esc(x.text)}</p>${x.steg === 'Sälj' ? krav : ''}`, { sv: sv(x), cls: x.steg === 'Obs' ? 'obs' : '' })).join('')}</div>`;
+    'Sälj': s && (s.krav || []).length ? `${nf(s.klarar ?? 0, 0)} av 3 krav` : '',
+    'Ta hem vinst': ok(a.salj_trigger?.kurs) ? `vid ${rekPris(a.salj_trigger.kurs, a.valuta)}` : '' }[x.steg] || '');
+  return `<h3 class="rek-h">Planen</h3><div class="grupp rek-plan">${P.map(x => las(esc(x.steg), `<p>${esc(x.text)}</p>${x.steg === 'Sälj' ? krav : ''}${x.steg === 'Ta hem vinst' && a.salj_trigger?.chans ? `<p class="liten">${esc(a.salj_trigger.chans)} Att sälja hälften ger jämnare resultat, inte högre snitt.</p>` : ''}`, { sv: sv(x), cls: x.steg === 'Obs' ? 'obs' : '' })).join('')}</div>`;
 }
 function rekSak(a) {
   const sk = a.sakerhet, H = sk?.historik; if (!sk) return '';
@@ -1316,10 +1317,13 @@ const fNarDatum = ym => datumText(ym + '-15', { month: 'long', year: 'numeric' }
 const KOD_ALFA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const KONTO = { fil: LS.get('kontofil', undefined), laddar: false, tid: 0, bort: null, efter: null };
 const MF = {};
-const MINALAGE = { behall: ['behall', 'Behåll'], okand: ['behall', 'Behåll'], ej_kopt: ['behall', 'Behåll'], snart: ['bevaka', 'Sälj snart'],
-  salj: ['salj', 'Sälj'], klar: ['salj', 'Sälj'], giltig: ['nara', 'Köporder'], gick_in: ['kop', 'Gick in?'], for_sent: ['avvakta', 'För sent'] };
-const MINATYST = new Set(['behall', 'okand', 'ej_kopt', 'giltig', 'vanta']);
-const minaChip = b => MINALAGE[b?.lage] || (b?.lage ? ['salj', 'Agera'] : ['behall', 'Behåll']);
+// Granskaren 1.4: innehav salj | salj_halften | snart | behall | saknas, köporder giltig | gick_in | sista_dagen | for_sent | saknas
+const MINALAGE = { behall: ['behall', 'Behåll'], okand: ['behall', 'Behåll'], ej_kopt: ['behall', 'Behåll'], saknas: ['behall', 'Behåll'], snart: ['bevaka', 'Sälj snart'],
+  salj: ['salj', 'Sälj'], salj_halften: ['salj', 'Sälj hälften'], klar: ['salj', 'Sälj'],
+  giltig: ['nara', 'Köporder'], gick_in: ['kop', 'Gick in?'], sista_dagen: ['bevaka', 'Sista dagen'], for_sent: ['avvakta', 'För sent'] };
+const MINATYST = new Set(['behall', 'okand', 'ej_kopt', 'giltig', 'vanta', 'saknas']);
+const minaChip = (b, typ) => typ === 'order' && b?.lage === 'saknas' ? ['avvakta', 'Köporder'] : MINALAGE[b?.lage] || (b?.lage ? ['salj', 'Agera'] : ['behall', 'Behåll']);
+const minaKvar = (h, b) => ok(b?.antal) ? b.antal : h.antal - (h.halv_sald?.antal || 0);      // antal i posten är det ursprungliga köpet
 const konto = () => S.konto === undefined ? (S.konto = LS.get('konto', null)) : S.konto;
 const nyId = () => [...crypto.getRandomValues(new Uint8Array(5))].map(x => x.toString(16).padStart(2, '0')).join('');
 const nyKod = () => [...crypto.getRandomValues(new Uint8Array(16))].map(x => KOD_ALFA[x & 31]).join('');
@@ -1462,21 +1466,22 @@ function renderMina() {
   const k = konto(); if (!k) return minaStart();
   const fx = minaValutor(), I = k.innehav || [], O = k.order || [], SA = k.salda || [];
   let varde = 0, kost = 0, saknas = 0, utanFx = 0;
-  const RI = I.map(h => { const b = minaBesked(h, 'innehav'), kurs = minaKurs(h, b), f = fx[h.valuta];
-    if (ok(kurs) && ok(f)) { varde += h.antal * kurs * f; kost += h.antal * h.kop_kurs * f; } else if (ok(kurs)) utanFx++; else saknas++;
-    return { p: h, b, kurs, avk: ok(kurs) ? kurs / h.kop_kurs - 1 : null }; });
+  const RI = I.map(h => { const b = minaBesked(h, 'innehav'), kurs = minaKurs(h, b), f = fx[h.valuta], kvar = minaKvar(h, b), kk = ok(b.kop_kurs) ? b.kop_kurs : h.kop_kurs;
+    const v = ok(b.varde_sek) ? b.varde_sek : ok(kurs) && ok(f) ? kvar * kurs * f : null;
+    if (ok(v) && ok(f)) { varde += v; kost += kvar * kk * f; } else if (ok(kurs)) utanFx++; else saknas++;
+    return { p: h, b, kurs, kvar, avk: ok(b.utveckling) ? b.utveckling : ok(kurs) ? kurs / kk - 1 : null }; });
   const RO = O.map(o => { const b = minaBesked(o, 'order'); return { p: o, b, kurs: minaKurs(o, b) }; });
   const agera = [...RI, ...RO].filter(x => !MINATYST.has(x.b.lage)), forst = (x, y) => MINATYST.has(x.b.lage) - MINATYST.has(y.b.lage);
   RI.sort(forst); RO.sort(forst);
   const [st, stText] = minaStatus(k), vinst = varde - kost;
-  const rad = (x, typ) => { const [c, t] = minaChip(x.b), p = x.p;
+  const rad = (x, typ) => { const [c, t] = minaChip(x.b, typ), p = x.p;
     const h = typ === 'innehav' ? (ok(x.avk) ? `<span class="${klass(x.avk)}">${pil(x.avk)}${pct(x.avk, 1)}</span><br><small>sedan köp</small>` : '<span class="p">–</span>')
       : `<span class="p">${rekPris(x.kurs, p.valuta)}</span><br><small>i dag</small>`;
-    const n2 = typ === 'innehav' ? `${nf(p.antal)} st · köpt för ${rekPris(p.kop_kurs, p.valuta)}` : `${nf(p.antal)} st · köp på ${rekPris(p.order_kurs, p.valuta)}`;
+    const n2 = typ === 'innehav' ? `${nf(x.kvar)} st · köpt för ${rekPris(p.kop_kurs, p.valuta)}` : `${nf(p.antal)} st · köp på ${rekPris(p.order_kurs, p.valuta)}`;
     return `<li><button data-mina="post:${typ}:${esc(p.id)}"><span class="chip c-${c}">${esc(t)}</span>
       <span><span class="n1">${esc(p.namn || p.s)}</span><span class="n2">${esc(n2)}</span></span><span class="h num">${h}</span></button></li>`; };
   let h = `${sekHuvud(0, 'Mina aktier', esc(k.namn || ''))}
-    ${agera.length ? `<div class="info mina-agera"><b>Dags att agera.</b> ${agera.map(x => `${esc(x.p.namn || x.p.s)}: ${esc(x.b.rubrik || minaChip(x.b)[1])}`).join('. ')}${/[?.!]$/.test(agera.at(-1).b.rubrik || '') ? '' : '.'}</div>` : ''}
+    ${agera.length ? `<div class="info mina-agera"><b>Dags att agera.</b> ${agera.map(x => `${esc(x.p.namn || x.p.s)}: ${esc(x.b.rubrik || minaChip(x.b, x.p.order_kurs ? 'order' : 'innehav')[1])}`).join('. ')}${/[?.!]$/.test(agera.at(-1).b.rubrik || '') ? '' : '.'}</div>` : ''}
     <div class="kort mina-sum">${I.length ? `<small>Värde i dag</small><b class="num">${kr(varde)}</b>
       <span class="num ${klass(vinst)}">${pil(vinst)}${vinst > 0 ? '+' : ''}${kr(vinst)} · ${pct(kost ? vinst / kost : 0, 1)} <small>sedan köpen</small></span>
       ${saknas + utanFx ? `<small>${nf(saknas + utanFx)} aktie${saknas + utanFx > 1 ? 'r' : ''} saknar ${saknas ? 'kurs' : 'växelkurs'} i dag och räknas inte med.</small>` : ''}`
@@ -1502,9 +1507,9 @@ function renderMina() {
 }
 function minaIdag() {
   const k = konto(); if (!k) return '';
-  const ag = [...(k.innehav || []).map(p => [p, minaBesked(p, 'innehav')]), ...(k.order || []).map(p => [p, minaBesked(p, 'order')])].filter(([, b]) => !MINATYST.has(b.lage));
+  const ag = [...(k.innehav || []).map(p => [p, minaBesked(p, 'innehav'), 'innehav']), ...(k.order || []).map(p => [p, minaBesked(p, 'order'), 'order'])].filter(([, b]) => !MINATYST.has(b.lage));
   if (!ag.length) return '';
-  return `<div class="grupp mina-idag"><button class="rad-lank" data-uv="portfolj:mina"><span><b>Mina aktier.</b> ${ag.slice(0, 3).map(([p, b]) => `${esc(p.namn || p.s)}: ${esc(b.rubrik || minaChip(b)[1])}`).join('. ')}${ag.length > 3 ? ' …' : ''}</span><i aria-hidden="true"></i></button></div>`;
+  return `<div class="grupp mina-idag"><button class="rad-lank" data-uv="portfolj:mina"><span><b>Mina aktier.</b> ${ag.slice(0, 3).map(([p, b, typ]) => `${esc(p.namn || p.s)}: ${esc(b.rubrik || minaChip(b, typ)[1])}`).join('. ')}${ag.length > 3 ? ' …' : ''}</span><i aria-hidden="true"></i></button></div>`;
 }
 function minaKnappar(lid, a) {
   if (a.beslut === 'klar') return '';
@@ -1592,25 +1597,32 @@ function minaSpara() {
 function visaMina() { S.uv.portfolj = 'mina'; renderPortfolj(); if (S.data) renderIdag(); if (S.flik !== 'portfolj') byt('portfolj'); else { history.replaceState(null, '', '#mina'); window.scrollTo({ top: 0 }); } }
 function oppnaMinaPost(typ, id) {
   const k = konto(), p = (typ === 'order' ? k?.order : k?.innehav)?.find(x => x.id === id); if (!p) return;
-  const b = minaBesked(p, typ), [c, t] = minaChip(b), kurs = minaKurs(p, b), L = rekLista(p.lista), [a] = rekPost(p.lista, p.s);
-  const fx = minaValutor()[p.valuta], avk = typ === 'innehav' && ok(kurs) ? kurs / p.kop_kurs - 1 : null;
-  const varde = typ === 'innehav' && ok(kurs) ? p.antal * kurs : null, bort = KONTO.bort === typ + ':' + id;
-  const plan = [b.trigger_kurs && ['Sälj hälften vid', rekPris(b.trigger_kurs, p.valuta)], b.broms_kurs && ['Nödbroms under', rekPris(b.broms_kurs, p.valuta)],
-    b.datum && ['Säljdag', rekDag(b.datum, { day: 'numeric', month: 'short', year: 'numeric' })], b.prova_dag && ['Prövas', rekDag(b.prova_dag, { day: 'numeric', month: 'short', year: 'numeric' })]].filter(Boolean);
+  const b = minaBesked(p, typ), [c, t] = minaChip(b, typ), kurs = minaKurs(p, b), L = rekLista(p.lista), [a] = rekPost(p.lista, p.s);
+  const fx = minaValutor()[p.valuta], kvar = typ === 'innehav' ? minaKvar(p, b) : p.antal, kk = ok(b.kop_kurs) ? b.kop_kurs : p.kop_kurs;
+  const avk = typ !== 'innehav' ? null : ok(b.utveckling) ? b.utveckling : ok(kurs) ? kurs / kk - 1 : null;
+  const varde = typ !== 'innehav' ? null : ok(b.varde_sek) ? b.varde_sek : ok(kurs) && ok(fx) ? kvar * kurs * fx : null, bort = KONTO.bort === typ + ':' + id;
+  const lang = { day: 'numeric', month: 'short', year: 'numeric' };
+  const plan = typ !== 'innehav' ? [ok(b.hogst) && ['Betala högst', rekPris(b.hogst, p.valuta)], b.kop_senast && ['Gäller till', rekDag(b.kop_senast, lang)]].filter(Boolean)
+    : [ok(b.trigger_kurs) && [p.halv_sald ? 'Hälften såld, nivån var' : 'Sälj hälften vid', `${rekPris(b.trigger_kurs, p.valuta)}${ok(b.trigger_antal) && !p.halv_sald ? `<small>${nf(b.trigger_antal)} aktier</small>` : ''}`],
+      ok(b.broms_kurs) && ['Nödbroms, stänger under', rekPris(b.broms_kurs, p.valuta)],
+      b.salj_dag && [b.lage === 'salj_halften' ? 'Sälj hälften' : 'Sälj', rekDag(b.salj_dag, lang)],
+      (b.prova_dag || b.datum) && ['Nästa beslut', `${rekDag(b.prova_dag || b.datum, lang)}${ok(b.dagar_kvar) ? `<small>om ${nf(b.dagar_kvar)} handelsdagar</small>` : ''}`]].filter(Boolean);
+  const krav = (b.krav || []).length ? `<p style="margin:10px 0 4px"><b>Klarar ${nf(b.klarar ?? b.krav.filter(k => k.ok).length)} av ${nf(b.krav.length)} krav</b> för att behållas längre.</p>
+    <ul class="kontroller">${b.krav.map(k => `<li class="${k.ok ? 'ok' : 'varn'}"><span aria-hidden="true">${k.ok ? '✓' : '!'}</span><span>${esc(k.text)}</span></li>`).join('')}</ul>` : '';
   arkVisa(`<div class="liten">Mina aktier · ${esc(L?.namn || '')}</div>
     <h2 id="ark-rubrik" class="ark-namn">${esc(p.namn || p.s)} <span class="tk">${esc(p.s)}</span></h2>
     <div class="ark-kurs"><span class="chip c-${c}">${esc(t)}</span><span class="num stor-kurs">${esc(rekPris(kurs, p.valuta))}</span>${ok(avk) ? `<span class="num ${klass(avk)}">${pil(avk)}${pct(avk, 1)} sedan köp</span>` : ''}</div>
     <div class="rek-beslut b-${c}"><b>${esc(b.rubrik || t)}</b>${b.text ? `<p>${esc(b.text)}</p>` : ''}
       ${typ === 'order' ? `<button class="knapp full" data-mina="gick:${esc(id)}">Köpordern gick igenom</button>` : `<button class="knapp full" data-mina="salt:${esc(id)}">Jag har sålt</button>`}</div>
     <div class="rek-rutor">
-      <div><small>Antal</small><b class="num">${nf(p.antal)}</b><span>aktier</span></div>
+      <div><small>${typ === 'innehav' && p.halv_sald ? 'Kvar' : 'Antal'}</small><b class="num">${nf(kvar)}</b><span>aktier</span></div>
       <div><small>${typ === 'order' ? 'Köpkurs i ordern' : 'Köpt för'}</small><b class="num">${esc(talUt(typ === 'order' ? p.order_kurs : p.kop_kurs))}</b><span>${esc(VALNAMN[p.valuta] || p.valuta)}</span></div>
-      ${typ === 'innehav' ? `<div><small>Värde nu</small><b class="num">${ok(varde) && ok(fx) ? esc(kr(varde * fx).replace(' kr', '')) : '–'}</b><span>kronor</span></div>` : `<div><small>Lagd</small><b>${rekDag(p.lagd_dag)}</b><span>${esc((p.lagd_dag || '').slice(0, 4))}</span></div>`}
+      ${typ === 'innehav' ? `<div><small>Värde nu</small><b class="num">${ok(varde) ? esc(kr(varde).replace(' kr', '')) : '–'}</b><span>kronor</span></div>` : `<div><small>Lagd</small><b>${rekDag(p.lagd_dag)}</b><span>${esc((p.lagd_dag || '').slice(0, 4))}</span></div>`}
     </div>
     <div class="grupp">
-      ${plan.length ? las('Säljplan', `<dl class="rader" style="margin:0;padding:0">${plan.map(([n, v]) => `<div><dt>${n}</dt><dd class="num">${v}</dd></div>`).join('')}</dl>`, { open: true }) : ''}
+      ${plan.length || krav ? las(typ === 'order' ? 'Köpordern' : 'Säljplan', `<dl class="rader" style="margin:0;padding:0">${plan.map(([n, v]) => `<div><dt>${n}</dt><dd class="num">${v}</dd></div>`).join('')}</dl>${krav}`, { open: true }) : ''}
       ${typ === 'innehav' ? las('Köpet', `<dl class="rader" style="margin:0;padding:0"><div><dt>Köpdag</dt><dd>${rekDag(p.kop_dag, { day: 'numeric', month: 'short', year: 'numeric' })}</dd></div>
-        <div><dt>Köpt för</dt><dd class="num">${nf(p.antal)} × ${esc(rekPris(p.kop_kurs, p.valuta))}</dd></div>
+        <div><dt>Köpt</dt><dd class="num">${nf(p.antal)} × ${esc(rekPris(p.kop_kurs, p.valuta))}</dd></div>
         ${ok(p.tp_procent) ? `<div><dt>Säljtrigger, låst vid köpet</dt><dd class="num">${pct(p.tp_procent, 0)}</dd></div>` : ''}
         ${p.halv_sald ? `<div><dt>Sålt en del</dt><dd class="num">${nf(p.halv_sald.antal)} st ${rekDag(p.halv_sald.dag)}</dd></div>` : ''}</dl>`) : ''}
       ${a ? `<button class="rad-lank" data-rek="${esc(p.lista)}:${esc(p.s)}"><span>Visa rekommendationen</span><i aria-hidden="true"></i></button>` : ''}
@@ -1620,11 +1632,12 @@ function oppnaMinaPost(typ, id) {
 }
 function oppnaMinaSalj(id) {
   const k = konto(), h = k.innehav.find(x => x.id === id); if (!h) return;
-  const b = minaBesked(h, 'innehav'), kurs = minaKurs(h, b), halv = b.lage && /trigger|halv/.test(b.lage);
-  Object.assign(MF, { salj: id, valuta: h.valuta });
+  const b = minaBesked(h, 'innehav'), kurs = minaKurs(h, b), kvar = minaKvar(h, b);
+  const forslag = b.lage === 'salj_halften' && ok(b.trigger_antal) ? Math.min(kvar, b.trigger_antal) : kvar;
+  Object.assign(MF, { salj: id, valuta: h.valuta, kvar });
   arkVisa(`<div class="liten">Mina aktier</div><h2 id="ark-rubrik" class="ark-namn">Sålt ${esc(h.namn || h.s)}</h2>
     <div class="grupp mina-form">
-      <label class="falt-rad"><span>Antal sålda<small>du äger ${nf(h.antal)}</small></span><input id="ms-antal" inputmode="numeric" value="${nf(halv ? Math.floor(h.antal / 2) : h.antal)}"></label>
+      <label class="falt-rad"><span>Antal sålda<small>du äger ${nf(kvar)}</small></span><input id="ms-antal" inputmode="numeric" value="${nf(forslag)}"></label>
       <label class="falt-rad"><span>Säljkurs<small>${esc(VALNAMN[h.valuta] || h.valuta)} per aktie</small></span><input id="ms-kurs" inputmode="decimal" value="${esc(talUt(kurs))}"></label>
       <label class="falt-rad"><span>Säljdag</span><input id="ms-dag" type="date" value="${idagISO()}" max="${idagISO()}"></label>
     </div><p class="mina-fel" id="ms-fel" role="alert"></p>
@@ -1633,10 +1646,12 @@ function oppnaMinaSalj(id) {
 function minaSaljSpara() {
   const k = konto(), h = k.innehav.find(x => x.id === MF.salj); if (!h) return;
   const n = talIn($('#ms-antal').value), kurs = talIn($('#ms-kurs').value), dag = $('#ms-dag').value || idagISO();
-  if (!(n > 0) || n > h.antal + 1e-9) return minaFel('ms-fel', `Skriv ett antal mellan 1 och ${nf(h.antal)}.`);
+  if (!(n > 0) || n > MF.kvar + 1e-9) return minaFel('ms-fel', `Skriv ett antal mellan 1 och ${nf(MF.kvar)}.`);
   if (!(kurs > 0)) return minaFel('ms-fel', 'Skriv säljkursen.');
   k.salda = [...(k.salda || []), { id: nyId(), s: h.s, namn: h.namn, lista: h.lista, valuta: h.valuta, antal: n, kop_kurs: h.kop_kurs, kop_dag: h.kop_dag, salj_kurs: kurs, salj_dag: dag }];
-  if (n < h.antal - 1e-9) { h.antal -= n; h.halv_sald = h.halv_sald || { dag, kurs, antal: n }; } else k.innehav = k.innehav.filter(x => x.id !== h.id);
+  // antal behålls som det ursprungliga köpet; det som sålts samlas i halv_sald (motorn drar av det själv)
+  if (n < MF.kvar - 1e-9) { const g = h.halv_sald; h.halv_sald = g ? { dag: g.dag, kurs: (g.kurs * g.antal + kurs * n) / (g.antal + n), antal: g.antal + n } : { dag, kurs, antal: n }; }
+  else k.innehav = k.innehav.filter(x => x.id !== h.id);
   kontoSpara(); stangArk(); visaMina();
 }
 async function minaPush() {
