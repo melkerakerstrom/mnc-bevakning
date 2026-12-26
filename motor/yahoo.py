@@ -7,6 +7,7 @@ spark(syms)          Senaste kurs, dagens högsta/lägsta och tid för upp till 
                      Används för de snabba skanningarna varannan minut.
 timdagar(sym)        Dagsstaplar byggda av timstaplar (ojusterade). Fyller hål när Yahoos dagsdata saknar en dag.
 """
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
@@ -171,13 +172,13 @@ def medlemmar(cache=None):
                     columns={"Security": "namn", "GICS Sector": "sektor"}).drop_duplicates("ticker")
                 if len(ut) >= 450:
                     if cache:
+                        os.makedirs(os.path.dirname(cache) or ".", exist_ok=True)
                         ut.to_csv(cache, index=False)
                     return ut
         except (requests.RequestException, KeyError, ValueError):
             pass
         time.sleep(3 + 5 * k)
     if cache:
-        import os
         if os.path.exists(cache):
             print("medlemslistan: källan svarar inte, använder sparad lista", cache, flush=True)
             return pd.read_csv(cache)

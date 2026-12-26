@@ -35,54 +35,40 @@ Web Push (VAPID) → notiser vid köp/sälj, stop loss och byte av marknadsläge
 - **Realtid (valfritt):** med en egen gratis Finnhub-nyckel (Inställningar) uppdateras köpläget i appen sekund för
   sekund för upp till 50 aktier. Annars uppdateras kurserna varannan minut.
 
-## Risknivåer
+## Risknivåer (Motvikt 2.0, från 28 dec 2026)
 
-Kalibrerade med backtest på överlevnadsfria S&P 500 2000–2026 (se `config/risknivaer.json`, reglerna i
-`motor/regler_app.py`). Nivå 3 är Motvikt exakt som den förregistrerades.
+Förregistrerade och testade av strategitråden på överlevnadsfria S&P 500 2000–2026 (inställt på 2000–2014, kontroll
+2015–2026). Reglerna i `motor/regler_v2.py` (kopieras oförändrad), nyckeltal och kurvor i `config/risknivaer.json`
+(byggs av `verktyg/bygg_risk.py` ur `strategi/v2/data`).
 
-| Nivå | Namn | Per affär | Platser | Bara rörliga aktier (vol > 60 %) | Indexfond | Investerat högst |
-|---|---|---|---|---|---|---|
-| 1 | Försiktig | 5 % | 10 | ja | 0,5× | 100 % |
-| 2 | Lugn | 5 % | 15 | ja | 0,5× | 100 % |
-| 3 | Standard | 10 % | 10 | nej | 1× | 100 % |
-| 4 | Offensiv | 10 % | 15 | ja | 1,5× | 100 % |
-| 5 | Aggressiv | 10 % | 15 | ja | 1× | 150 % |
+Varje köpsignal får en **säkerhetspoäng** 0–100 ur aktiens 20-dagars volatilitet, ATR i procent av kursen och IBS.
+Högst poäng köps först (lika poäng: slump med datum som frö). Vikt = platsvikt × min(1, volmål / S&P 500:s 20d-vol) ×
+storleksfaktor, där storleksfaktor = clip(1 + λ·(poäng − 50)/50, 0,25, 1 + λ). Under nivåns lägsta poäng köps inget.
 
-Per affär skalas ned när S&P 500 är mer volatilt än nivåns mål. Stop loss på alla nivåer: sälj på stängningen om
-aktien stänger på eller under köpkurs − 4 × ATR(14). Take profit: första stängning över föregående dags högsta.
-Tidsgräns: 10 handelsdagar. Hävstång per affär: ingen (inget kvalitetsmått klarade testet).
+| Nivå | Namn | Per affär | Platser | Lägsta poäng | Indexfond | Investerat högst | Per år / sämst 2000–2026 | Per år / sämst efter 2015 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Försiktig | 5 % | 20 | 50 | 1× | 100 % | 13 % / -22 % | 13 % / -22 % |
+| 2 | Lugn | 5 % (bra upp till 10 %) | 10 | 0 | 1× | 100 % | 18 % / -32 % | 16 % / -32 % |
+| 3 | Standard | 10 % (bra upp till 15 %) | 10 | 30 | 1× | 150 % | 23 % / -41 % | 20 % / -41 % |
+| 4 | Offensiv | 15 % (bra upp till 22,5 %) | 10 | 30 | 1× | 100 % | 25 % / -53 % | 19 % / -53 % |
+| 5 | Aggressiv | 15 % (bra upp till 30 %) | 20 | 30 | 1× | 100 % | 25 % / -56 % | 17 % / -56 % |
 
-## Hemlighet (Settings → Secrets and variables → Actions)
+Bara nivå 3 lånar (aktier + indexfond upp till 150 %, lån till kassaränta + 1,5 %). Nivå 4 och 5 har inget volmål.
+Nivå 4 och 5 gav mest före 2015 men mindre än nivå 3 efter 2015, med större fall; appen säger det. Stop loss på alla
+nivåer: sälj på stängningen om aktien stänger på eller under köpkurs − 4 × ATR(14). Take profit: första stängning
+över föregående dags högsta. Tidsgräns: 10 handelsdagar.
 
-| Namn | Innehåll |
-|---|---|
-| `MNC_FAMILJEKOD` | Familjekoden (samma som skrivs in i appen) |
-
-Notisnyckeln (VAPID) härleds ur familjekoden (`motor/krypto.py: vapid_fran_kod`); den publika delen står i
-`docs/config.js` och `config/app.json`. En egen nyckel kan ges i hemligheten `MNC_VAPID_PRIVATE`.
-
-Byt inte familjekod utan att samtidigt kryptera om `tillstand.json` och `senaste.json` på grenen `data` med den nya
-koden och uppdatera den publika notisnyckeln (`motor/krypto.py`). Alla telefoner måste då slå på notiser igen.
-
-## Köra lokalt
-
-```bash
-pip install -r requirements.txt
-python -m motor.kor init --papper <mapp med positioner.csv och nav.csv>   # startar modellportföljerna
-python -m motor.kor skanna                                                # en skanning, skriver lokal/ut/
-python -m motor.kor skanna --tid 2026-12-17T15:35                         # låtsas att klockan är 15:35 i New York
-python verktyg/forhandsvisning.py 2026-12-17T15:35                        # fristående förhandsvisning
-python -m motor.kor ratta --fran 2026-12-23 --orsak "..."                 # gör om bokföringen efter ett datafel
-```
+Motvikt 1.0 (`motor/regler_app.py`: slumpad turordning, rörlighetskrav på nivå 1, 2, 4, 5, ingen storleksfaktor)
+gällde 17–27 dec 2026 och finns kvar för bokföringen av de dagarna.
 
 **Datakontroll:** saknas en handelsdag i Yahoos dagsdata (hände 22 dec 2026) fylls den med dagsstaplar byggda av
 timdata. Går det inte bokförs dagen inte förrän datan finns, så att inget säljs på fel nivå.
 
-**Regelversioner:** `config/regelversion.json` anger vilka regler som gäller. När versionen byts får varje nivå en ny
-rad i sin regelhistorik från och med nästa bokförda dag. Tidigare dagar och affärer behåller sin version och räknas
+**Regelversioner:** `config/regelversion.json` listar versionerna med datum; regeln för en handelsdag väljs på datum
+(`risk.ver`). Första handelsdagen med en ny version får varje nivå en ny rad i sin regelhistorik. Tidigare dagar och affärer behåller sin version och räknas
 aldrig om; appen visar regelbytet som en streckad linje i graferna.
 
-Filer: `motor/` (yahoo, regler, signaler, regler_app, risk, portfolj, notiser, krypto, kor), `docs/` (appen),
+Filer: `motor/` (yahoo, regler, signaler, regler_app, regler_v2, risk, portfolj, notiser, krypto, kor), `docs/` (appen),
 `config/` (strategi, risknivåer, statistik, börskalender 2026–2028, S&P 500-historik för kärnan), `verktyg/`.
 
 Kurser: Yahoo Finance (siffror, ca 0–2 minuters fördröjning). Signaler och råd: M.N.C:s egna regler och backtester.

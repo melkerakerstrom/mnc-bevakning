@@ -1,6 +1,16 @@
 {
- "version": "1.0",
- "fran": "2026-12-17",
- "namn": "Motvikt 1.0",
- "beskrivning": "Motvikt som förregistrerad (köp på stängning vid signal i orolig marknad, sälj över gårdagens högsta, högst 10 dagar) med risknivåer 1.0: stop loss 4 ATR, rörlighetskrav på nivå 1, 2, 4, 5, ingen hävstång per affär."
+ "versioner": [
+  {
+   "version": "1.0",
+   "fran": "2026-12-17",
+   "namn": "Motvikt 1.0",
+   "beskrivning": "Motvikt som förregistrerad (köp på stängning vid signal i orolig marknad, sälj över gårdagens högsta, högst 10 dagar) med risknivåer 1.0: stop loss 4 ATR, rörlighetskrav på nivå 1, 2, 4, 5, ingen hävstång per affär."
+  },
+  {
+   "version": "2.0",
+   "fran": "2026-12-28",
+   "namn": "Motvikt 2.0",
+   "beskrivning": "Säkerhetspoäng 0–100 per affär. Högst poäng köps först, bra affärer köps större (upp till 2× på nivå 2 och 5), varje nivå har en lägsta poäng. Nivå 3 får låna upp till 150 % investerat. Indexfonden 1× på alla nivåer. Stop loss 4 ATR på stängning. Förregistrerad och testad 2000–2026 (strategi/v2)."
+  }
+ ]
 }

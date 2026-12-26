@@ -259,3 +259,13 @@ details.mer[open]>summary::after{content:" ‹"}
 .expo-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .knapp-rad{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .vtag{font:600 11px var(--sans);color:var(--muted);border:1px solid var(--rule);border-radius:6px;padding:0 5px;margin-left:6px}
+/* Motvikt 2.0: säkerhetspoäng och rekommenderad nivå */
+.sak{display:inline-flex;align-items:center;gap:8px;vertical-align:middle}
+.sak b{font-size:20px;font-weight:700;min-width:2ch;text-align:right}
+.sak-stapel{position:relative;display:inline-block;width:72px;height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}
+.sak-stapel i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.sak-k{font-weight:600}
+.rader dd .sak + small{margin-top:4px}
+.rek{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--kop);
+  border:1px solid var(--kop);border-radius:999px;padding:1px 7px;margin-left:4px;vertical-align:2px}
+.regelruta{margin-bottom:12px}

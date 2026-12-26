@@ -133,13 +133,20 @@ const aktie = t => {
   const r = d.aktier[d._idx[t]]; if (!r) return null;
   const o = {}; for (const k in d._k) o[k] = r[d._k[k]];
   const l = S.live[t]; if (l) Object.assign(o, l);
-  // Nivå 1, 2, 4, 5 köper bara aktier som rör sig mycket (20-dagars vol över gränsen). Andra visas som Bevaka.
+  // Varje nivå har en lägsta säkerhetspoäng (Motvikt 2.0). Signaler under den visas som Bevaka.
   o.lage_bas = o.lage; o.utanfor = false;
-  if (kvalKrav() && !(o.svol > kvalGrans()) && (o.lage === 'kop' || o.lage === 'nara')) { o.lage = 'bevaka'; o.utanfor = true; }
+  if (poangKrav() > 0 && ok(o.sak) && o.sak < poangKrav() && (o.lage === 'kop' || o.lage === 'nara')) { o.lage = 'bevaka'; o.utanfor = true; }
   return o;
 };
-const kvalKrav = () => (nivaInfo(S.niva).kvalitet_min || 0) > 0;
-const kvalGrans = () => S.data?.risk?.kvalitet?.svol_grans ?? 0.6;
+const poangKrav = (niva = S.niva) => nivaInfo(niva).min_poang || 0;
+const sakKlass = p => p < 40 ? 'Svag' : p < 70 ? 'Normal' : p < 90 ? 'Stark' : 'Mycket stark';
+const SAKFARG = { 'Svag': 'avvakta', 'Normal': 'bevaka', 'Stark': 'nara', 'Mycket stark': 'kop' };
+/* Säkerhetspoäng 0–100 som siffra, stapel och klass (färgen följer klassen, texten står alltid med). */
+function sakMatare(p) {
+  if (!ok(p)) return '–';
+  const k = sakKlass(p);
+  return `<span class="sak" role="img" aria-label="Säkerhetspoäng ${Math.round(p)} av 100, ${k.toLowerCase()}"><b class="num">${nf(p, 0)}</b><span class="sak-stapel" aria-hidden="true"><i style="width:${Math.max(4, Math.min(100, p)).toFixed(0)}%;background:var(--${SAKFARG[k]})"></i></span><span class="sak-k">${esc(k)}</span></span>`;
+}
 function antalLagen() {
   const d = S.data; if (!d) return {};
   const key = S.niva + '|' + d.skapad_unix + '|' + Object.keys(S.live).length;
@@ -203,6 +210,14 @@ function renderIdag() {
         <div class="under">${m.trend_upp ? 'Index över 200-dagarssnittet' : 'Index under 200-dagarssnittet'}</div></div>
     </div></div>`;
 
+  // regelbyte: en ruta veckan före och veckan efter
+  const vers = d.regler?.versioner || [], nyv = vers[vers.length - 1];
+  if (vers.length > 1 && nyv) {
+    const dgr = Math.round((new Date(nyv.fran + 'T12:00:00') - new Date(d.tider.datum + 'T12:00:00')) / 864e5);
+    if (dgr >= -7 && dgr <= 7) h += `<div class="info regelruta"><b>${dgr > 0 ? 'Nya regler från ' : 'Nya regler sedan '}${esc(datumText(nyv.fran, { weekday: 'long', day: 'numeric', month: 'long' }))}: ${esc(nyv.namn)}.</b>
+      Varje köp får en säkerhetspoäng 0–100, högst poäng köps först och bra affärer köps större. Nivå 3 kan låna upp till 150 % investerat. Det som redan är bokfört står kvar som det blev.</div>`;
+  }
+
   // att göra
   const kort = [];
   n.salj.forEach(s => kort.push(saljKort(s, f)));
@@ -249,9 +264,17 @@ function renderIdag() {
 
 function kopKort(k, f) {
   const a = aktie(k.t) || {}, kurs = a.pris ?? k.kurs, st = storlek(k.vikt, kurs, k.havstang);
-  const prel = f === 'oppen';
+  const prel = f === 'oppen', v2 = ok(k.sak), ks = k.klass_stats;
   const stopTxt = k.stop ? `${usd(k.stop)}<small>${pct(k.stop / kurs - 1, 1)} · ${stopForklaring()}</small>` : 'Ingen<small>Strategin säljer på regel i stället</small>';
-  const hav = k.havstang > 1.001 ? `Ja, ${nf(k.havstang, 2)}×<small>Låna ca ${kr(st.lan)} av beloppet</small>` : 'Nej<small>Köp för egna pengar</small>';
+  const lanKr = v2 && ok(k.lan) && k.lan > 0.005 ? k.lan * S.kapital : 0;
+  const hav = v2
+    ? (lanKr ? `Ja, lån ca ${kr(lanKr)}<small>Efter köpet är ${pct(1 + k.lan, 0, false)} av kapitalet investerat (aktier och indexfond). Lånet tas hos mäklaren och kostar ränta.</small>`
+      : k.faktor > 1.005 ? `Tyngre köp, inget lån<small>Större köp än vanligt i stället för lån.${(nivaInfo(S.niva).brutto_tak || 1) > 1 ? ' Lån behövs först när mer än kapitalet är investerat.' : ' Bara nivå 3 lånar.'}</small>` : 'Nej<small>Köp för egna pengar</small>')
+    : (k.havstang > 1.001 ? `Ja, ${nf(k.havstang, 2)}×<small>Låna ca ${kr(st.lan)} av beloppet</small>` : 'Nej<small>Köp för egna pengar</small>');
+  const tak = v2 && ok(k.bas_vikt) && k.vikt < k.bas_vikt * k.faktor - 1e-4;
+  const storl = !v2 ? '' : `<div><dt>Storlek</dt><dd class="num">${pct(k.vikt, 1, false)} av kapitalet<small>${
+    Math.abs(k.faktor - 1) < 0.005 ? 'Vanlig storlek på din nivå' : `${nf(k.faktor, 2)}× vanlig storlek (${pct(k.bas_vikt, 1, false)}) för att säkerheten är ${k.faktor > 1 ? 'hög' : 'låg'}`}${tak ? '. Mindre än så eftersom taket för hur mycket som får vara investerat är nått.' : ''}</small></dd></div>`;
+  const sak = !v2 ? '' : `<div><dt>Säkerhet</dt><dd>${sakMatare(k.sak)}<small>${ks ? `Affärer med ${esc(k.sak_klass.toLowerCase())} säkerhet på din nivå vann ${pct(ks.traff, 0, false)} av gångerna 2015–2026, snitt ${pct(ks.snitt, 1)} per affär.` : ''}</small></dd></div>`;
   return `<article class="kort affar"><div class="huvud">
       <span class="etikett ${prel ? 'prel' : ''}">KÖP</span>
       <div><h3>${esc(k.namn)} <span class="tk">${esc(k.t)}</span></h3>
@@ -261,13 +284,14 @@ function kopKort(k, f) {
       <div><b class="num">${kr(st.belopp)}</b><span>${pct(k.vikt, 1, false)} av kapitalet</span></div>
     </div>
     <dl class="rader">
+      ${sak}
       <div><dt>Kurs nu</dt><dd class="num">${usd(kurs)}</dd></div>
+      ${storl}
       <div><dt>Take profit</dt><dd class="num">Stängning över ${usd(k.tp)}<small>${ok(k.riktkurs) ? `Typisk affär säljs runt ${usd(k.riktkurs)} (${pct(k.mal_pct, 1)}) efter ${nf(k.mal_dagar, 0)} dagar` : `Vanlig vinst ${pct(k.mal_pct, 1)} (median, backtest)`}</small></dd></div>
       <div><dt>Stop loss</dt><dd class="num">${stopTxt}</dd></div>
       <div><dt>Hävstång</dt><dd>${hav}</dd></div>
       <div><dt>Sälj senast</dt><dd>${esc(datumText(k.salj_senast, { weekday: 'short', day: 'numeric', month: 'short' }))}<small>Efter 10 handelsdagar</small></dd></div>
-      <div><dt>Vinstchans</dt><dd class="num">${pct(k.vinstchans, 0, false)}<small>Snitt ${pct(k.snitt, 2)} per affär på din nivå, 2015–2026</small></dd></div>
-      ${kvalKrav() && ok(k.svol) ? `<div><dt>Rörlighet</dt><dd class="num">${pct(k.svol, 0, false)}<small>Din nivå kräver över ${pct(kvalGrans(), 0, false)} (20 dagar, årstakt)</small></dd></div>` : ''}
+      ${v2 ? '' : `<div><dt>Vinstchans</dt><dd class="num">${pct(k.vinstchans, 0, false)}<small>Snitt ${pct(k.snitt, 2)} per affär på din nivå, 2015–2026</small></dd></div>`}
     </dl>
     <details class="mer"><summary>Så lägger du ordern</summary><ol class="steg">
       <li>Öppna Interactive Brokers och sök på <b>${esc(k.t)}</b>.</li>
@@ -275,6 +299,7 @@ function kopKort(k, f) {
       <li>Välj ordertyp <b>MOC</b> (Market on Close, köp till stängningskursen).</li>
       <li>Skicka ordern före <b>${esc(S.data.tider.moc_se)}</b>.</li>
       ${k.stop ? `<li>${stopSteg(k.stop)}</li>` : ''}
+      ${lanKr ? `<li>Kontot behöver kunna låna (marginalkonto). Appen räknar med lån för ca <b>${kr(lanKr)}</b>.</li>` : ''}
       <li>Appen säger till när det är dags att sälja.</li></ol></details></article>`;
 }
 const stopBasis = () => (nivaInfo(S.niva).stop || {}).basis || 'stangning';
@@ -311,8 +336,9 @@ function radAktie(a) {
   const lage = a.lage;
   let under = '';
   const vald = nd().kop.some(k => k.t === a.t), ager = nd().positioner.some(p => p.t === a.t);
-  if (lage === 'kop') under = ager ? 'Signal · modellen äger redan' : vald ? 'Signal · i dagens köp' : `Signal · reserv, modellen tar högst ${nivaInfo(S.niva).max_nya_per_dag || 2} per dag`;
-  else if (a.utanfor) under = (a.lage_bas === 'kop' ? 'Signal' : 'Nära köp') + ' · för lugn för din nivå';
+  const sk = ok(a.sak) ? ` · säkerhet ${nf(a.sak, 0)}` : '';
+  if (lage === 'kop') under = 'Signal' + sk + (ager ? ' · modellen äger redan' : vald ? ' · i dagens köp' : ` · reserv, högst ${nivaInfo(S.niva).max_nya_per_dag || 2} köp per dag`);
+  else if (a.utanfor) under = (a.lage_bas === 'kop' ? 'Signal' : 'Nära köp') + `${sk}, din nivå kräver ${poangKrav()}`;
   else if (a.trigger) under = `Köp om den stänger under ${usd(a.trigger)} (${pct(-a.avst_pct, 1)})`;
   return `<li><button data-aktie="${esc(a.t)}">${matare(lage)}
     <span><span class="n1">${esc(a.namn)}</span><span class="n2">${esc(a.t)} · ${esc(under)}</span></span>
@@ -337,7 +363,7 @@ function renderAktier() {
     ${lista.length > S.visa ? `<button class="fler" id="visa-fler">Visa fler (${nf(lista.length - S.visa)} till)</button>` : ''}
     <details class="kort mer" style="margin-top:16px"><summary>Vad betyder färgerna?</summary><div style="padding:0 16px 14px">
       <p>${chip('kop')} Signalen är tänd: aktien stänger på sitt lägsta på 10 dagar och nära dagens botten, i en orolig marknad. Modellen köper upp till ${nivaInfo(S.niva).max_nya_per_dag || 2} sådana per dag.</p>
-      ${kvalKrav() ? `<p>På din risknivå (${esc(nivaInfo(S.niva).namn)}) räknas bara aktier som rört sig mer än ${pct(kvalGrans(), 0, false)} i årstakt de senaste 20 dagarna. Där var studsen störst historiskt. Andra signaler visas som Bevaka.</p>` : ''}
+      <p>Varje signal får en <b>säkerhetspoäng</b> från 0 till 100. Högst poäng köps först och bra affärer köps större.${poangKrav() ? ` På din nivå (${esc(nivaInfo(S.niva).namn)}) köps bara signaler med minst ${poangKrav()} poäng; övriga visas som Bevaka.` : ''}</p>
       <p>${chip('nara')} Under en halv normal dagsrörelse från köpnivån. Stänger aktien under triggerpriset blir det köp.</p>
       <p>${chip('bevaka')} Har fallit och närmar sig, men är längre bort.</p>
       <p>${chip('avvakta')} Ingen köpsignal i sikte. Röd betyder inte sälj, bara att vänta.</p></div></details>`;
@@ -375,7 +401,7 @@ function renderPortfolj() {
     ${(n.rattelser || []).filter(r => r.andrat !== false).map(r => `<div class="info"><b>Rättad ${esc(datumText(r.datum, { day: 'numeric', month: 'long' }))}:</b> ${esc(r.orsak)}</div>`).join('')}</div>`;
 
   h += `<div class="sek">${sekHuvud(2, 'Aktier i portföljen', `${n.positioner.length} av ${niv.platser || 10} platser`)}`;
-  if (!n.positioner.length) h += `<div class="kort tomt"><b>Inga aktier just nu</b>Nivå ${v} köper när en köpsignal kommer i en orolig marknad${niv.kvalitet_min ? `, i aktier som rört sig mer än ${pct(kvalGrans(), 0, false)}` : ''}.</div>`;
+  if (!n.positioner.length) h += `<div class="kort tomt"><b>Inga aktier just nu</b>Nivå ${v} köper när en köpsignal kommer i en orolig marknad${poangKrav(v) ? ` och säkerhetspoängen är minst ${poangKrav(v)}` : ''}.</div>`;
   n.positioner.forEach(p => {
     const a = aktie(p.t) || {}, pris = a.pris ?? p.pris, avk = pris / p.in_kurs - 1;
     const antal = Math.floor((p.vikt || 0) * S.kapital / (p.in_kurs * usdsek()));
@@ -388,6 +414,7 @@ function renderPortfolj() {
         <div><dt>Take profit</dt><dd class="num">Stängning över ${usd(p.tp)}<small>${ok(p.tp) ? pct(p.tp / pris - 1, 1) + ' från nu' : ''}</small></dd></div>
         <div><dt>Stop loss</dt><dd class="num">${p.stop ? usd(p.stop) + `<small>${pct(p.stop / pris - 1, 1)} från nu</small>` : 'Ingen<small>Säljs på regel eller tid</small>'}</dd></div>
         <div><dt>Dag ${Math.min(p.dag, 10)} av 10</dt><dd>Senast ${esc(kortDatum(p.salj_senast))}</dd></div>
+        ${ok(p.sak) ? `<div><dt>Säkerhet vid köpet</dt><dd>${sakMatare(p.sak)}</dd></div>` : ''}
       </dl><div style="padding:0 16px 14px"><div class="dagar" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i < p.dag ? 'f' : ''}"></i>`).join('')}</div></div></article>`;
   });
   h += `</div>`;
@@ -499,26 +526,36 @@ function arsStaplar(niva = S.niva) {
     ${ar.map(rad).join('')}<p class="liten" style="margin:10px 0 0">Mörk stapel: ${esc(niv.namn)} (nivå ${niva}). Grå: S&amp;P 500. Backtest på historiska S&amp;P 500-medlemmar, efter kostnader. Siffran till höger är din nivå.</p></div>`;
 }
 
+/* Kort beskrivning av en nivå, byggd ur parametrarna. */
+const kortNiva = n => `${pct(n.platsvikt, 0, false)} per affär${(n.max_faktor || 1) > 1.001 ? `, bra upp till ${pct(n.platsvikt * n.max_faktor, 1, false).replace(',0 %', ' %')}` : ''}${n.min_poang ? ` · minst ${n.min_poang} poäng` : ''}${(n.brutto_tak || 1) > 1 ? ` · lån upp till ${pct(n.brutto_tak, 0, false)}` : ''}`;
 function renderMer() {
   const d = S.data, nv = d.risk?.nivaer || [], niv = nivaInfo(S.niva);
+  const ref = nivaInfo(d.risk?.rekommenderad || 3), fe = niv.fore_efter || {}, rfe = ref.fore_efter || {};
+  // Ärlig jämförelse: har mer risk gett mer avkastning efter 2015 än den rekommenderade nivån?
+  const samre = niv.niva > ref.niva && ok(fe.cagr_efter_2015) && fe.cagr_efter_2015 < rfe.cagr_efter_2015;
+  const t10 = niv.tio_ar || {};
   let h = `${sekHuvud(0, 'Risknivå', 'testad 2000–2026')}
-    <p>Välj hur mycket risk du vill ta. Högre nivå ger mer avkastning i snitt, men också större nedgångar på vägen.</p>
+    <p>Välj hur mycket risk du vill ta. Högre nivå köper större och kan ge mer avkastning, men också större nedgångar på vägen.</p>
     <div class="niva-val" role="radiogroup">${nv.map(n => {
       const st = n.stats?.Hela;
       return `<button data-niva="${n.niva}" role="radio" aria-pressed="${n.niva === S.niva}" aria-checked="${n.niva === S.niva}">
         <span class="siffra" style="background:${NIVAFARG[n.niva - 1]}">${n.niva}</span>
-        <span><b>${esc(n.namn)}</b>${n.niva === 3 ? ' <span class="liten">(Motvikt)</span>' : ''}<br><span class="liten">${esc(n.beskrivning || '')}</span></span>
+        <span><b>${esc(n.namn)}</b>${n.rekommenderad ? ' <span class="rek">Rekommenderad</span>' : ''}<br><span class="liten">${esc(kortNiva(n))}</span></span>
         <span class="ut">${st ? `<b>${pct(st.cagr, 0)}/år</b>sämst ${pct(st.mdd, 0)}` : ''}${d.nivaer?.[String(n.niva)] ? `<br><span class="${klass(d.nivaer[String(n.niva)].sammanfattning?.avkastning)}">${pct(d.nivaer[String(n.niva)].sammanfattning?.avkastning, 1)} sedan start</span>` : ''}</span></button>`;
     }).join('')}</div>
+    ${samre ? `<div class="info varning" style="margin-top:12px"><b>Mer risk har inte lönat sig på senare år.</b> ${esc(niv.namn)} gav mest före 2015 (${pct(fe.cagr_fore_2015, 0)} per år), men efter 2015 ${pct(fe.cagr_efter_2015, 0)} per år mot ${esc(ref.namn)}s ${pct(rfe.cagr_efter_2015, 0)}, och föll som mest ${pct(fe.mdd_efter_2015, 0)} mot ${pct(rfe.mdd_efter_2015, 0)}.</div>` : ''}
     <div class="kort" style="padding:14px 16px;margin-top:12px"><b>${esc(niv.namn)}</b> i siffror
+      <p class="liten" style="margin:4px 0 0">${esc((niv.beskrivning || '').replace(/^Rekommenderad\.\s*/, ''))}</p>
       <dl class="rader" style="margin:6px 0 0;padding:0">
-        <div><dt>Avkastning</dt><dd class="num">${pct(niv.stats?.Hela?.cagr, 0)} per år<small>2000–2026 · ${pct(niv.stats?.OOS?.cagr, 0)} per år 2015–2026</small></dd></div>
+        <div><dt>Avkastning</dt><dd class="num">${pct(niv.stats?.Hela?.cagr, 0)} per år<small>2000–2026 · före 2015 ${pct(fe.cagr_fore_2015, 0)}, efter 2015 ${pct(fe.cagr_efter_2015, 0)} per år</small></dd></div>
         <div><dt>Största nedgång</dt><dd class="num">${pct(niv.stats?.Hela?.mdd, 0)}<small>Sämsta månad ${pct(niv.stats?.Hela?.samsta_manad, 0)}</small></dd></div>
-        <div><dt>Affärer</dt><dd class="num">ca ${nf(niv.stats?.OOS?.affarer_ar, 0)} per år<small>${pct(niv.platsvikt, 0, false)} av kapitalet per affär, högst ${nf(niv.platser)} samtidigt</small></dd></div>
-        <div><dt>Vilka aktier</dt><dd>${niv.kvalitet_min ? `Bara de som rört sig mer än ${pct(kvalGrans(), 0, false)} (årstakt)` : 'Alla signaler'}</dd></div>
+        ${ok(t10.median) ? `<div><dt>Tio år framåt</dt><dd class="num">${pct(t10.median, 0)} per år i mitten<small>1 fall på 20 under ${pct(t10.p05, 0)} per år · risk att någon gång tappa hälften ${pct(t10.risk_nedgang_50, 0, false)} (simulering ur historiken)</small></dd></div>` : ''}
+        <div><dt>Affärer</dt><dd class="num">ca ${nf(niv.stats?.OOS?.affarer_ar, 0)} per år<small>Vinner ${pct(niv.stats?.OOS?.traff, 0, false)} av gångerna, snitt ${pct(niv.stats?.OOS?.snitt_affar, 1)} (2015–2026)</small></dd></div>
+        <div><dt>Storlek per affär</dt><dd class="num">${pct(niv.platsvikt, 0, false)} av kapitalet<small>${(niv.max_faktor || 1) > 1.001 ? `Bra affärer upp till ${pct(niv.platsvikt * niv.max_faktor, 0, false)}, svaga mindre. ` : ''}Högst ${nf(niv.platser)} samtidigt, ${nf(niv.max_nya_per_dag)} nya per dag${niv.vol_mal ? '. Mindre när hela börsen svänger mycket' : ''}</small></dd></div>
+        <div><dt>Vilka affärer</dt><dd>${niv.min_poang ? `Säkerhetspoäng minst ${niv.min_poang}` : 'Alla signaler'}<small>Högst poäng köps först</small></dd></div>
         <div><dt>Indexfond</dt><dd class="num">${nf(niv.karna_mult, 1)}× Motvikts andel<small>Högst ${pct(niv.brutto_tak, 0, false)} av kapitalet investerat totalt</small></dd></div>
         <div><dt>Stop loss</dt><dd>${nf(niv.stop?.k ?? 4, 0)} × ATR<small>Fyra normala dagsrörelser under köpkursen, på stängning</small></dd></div>
-        <div><dt>Hävstång</dt><dd>${(niv.brutto_tak || 1) > 1 ? `Ja, upp till ${pct(niv.brutto_tak, 0, false)} investerat (lån via mäklaren)` : 'Nej'}</dd></div>
+        <div><dt>Hävstång</dt><dd>${(niv.brutto_tak || 1) > 1 ? `Ja, upp till ${pct(niv.brutto_tak, 0, false)} investerat<small>Lån via mäklaren när aktieaffärerna och indexfonden tillsammans är mer än kapitalet. I snitt ${pct(niv.stats?.Hela?.lan_snitt, 0, false)} lånat, som mest ${pct(niv.stats?.Hela?.lan_max, 0, false)}.</small>` : (niv.max_faktor || 1) > 1.001 ? 'Inget lån<small>Bra affärer köps större i stället</small>' : 'Nej'}</dd></div>
       </dl>
       ${kurvGraf()}
     </div>
@@ -526,13 +563,16 @@ function renderMer() {
       <input id="kapital" type="text" inputmode="numeric" value="${esc(nf(S.kapital))}"></div>
     <p class="liten">Används för att räkna ut antal aktier och belopp. Det lämnar aldrig telefonen.</p>`;
   h += `<div class="sek">${sekHuvud(1, 'Notiser')}<div id="notis-ruta">${notisRuta()}</div></div>`;
-  const tp = d.risk?.take_profit || {};
+  const tp = d.risk?.take_profit || {}, kv = d.risk?.sakerhet?.kvintiler || [];
+  const q1 = kv.find(x => x.kvintil === 1), q5 = kv.find(x => x.kvintil === 5);
   h += `<div class="sek">${sekHuvud(2, 'Så fungerar strategin')}<div class="kort prosa" style="padding:16px">
     <p><b>Motvikt</b> köper S&amp;P 500-bolag som har fallit kraftigt på kort tid, men bara när marknaden är orolig (VIX över 20). Sådana fall brukar studsa tillbaka inom några dagar.</p>
     <p><b>Köp</b> sker på stängningskursen samma dag som signalen. <b>Sälj</b> sker första dag aktien stänger över föregående dags högsta (take profit). Ett fast kursmål testades men gav inte bättre resultat. En typisk affär säljs med ${pct(tp.median_vinst_pct, 1)} efter ${nf(tp.median_dagar, 0)} dagar.</p>
     <p><b>Stop loss:</b> faller aktien och stänger mer än fyra normala dagsrörelser under köpkursen säljs den. Det händer sällan och skyddar mot enstaka ras. Efter 10 handelsdagar säljs aktien oavsett.</p>
     <p>En del av kapitalet kan ligga i en <b>S&amp;P 500-fond</b> när indexet är i upptrend. Den delen kliver ur i nedtrender.</p>
-    <p><b>Hävstång per affär</b> lönade sig inte i testerna, så appen rekommenderar aldrig lån till en enskild affär. Bara nivå 5 kan låna, upp till 150 % investerat totalt. Lån i ISK räknas som insättning och höjer skatten.</p>
+    <p><b>Säkerhetspoäng:</b> varje köpsignal får 0–100 poäng ur hur mycket aktien rört sig de senaste 20 dagarna, dagsrörelsen i procent av kursen och hur nära dagens botten den stängde. Poängen ställdes in på 2000–2014 och höll sedan 2015–2026${q1 && q5 ? `: femtedelen med högst poäng gav i snitt ${pct(q5.snitt, 1)} per affär, femtedelen med lägst ${pct(q1.snitt, 1)}` : ''}. Högst poäng köps först, bra affärer köps större och varje nivå har en lägsta poäng.</p>
+    <p><b>Hävstång:</b> bara nivå 3 (Standard) lånar, och bara när aktieaffärerna och indexfonden tillsammans är mer än kapitalet, upp till 150 % investerat. Mer lån eller större indexfond klarade inte testerna. Lån i ISK räknas som insättning och höjer skatten.</p>
+    ${(d.regler?.versioner || []).length > 1 ? `<p><b>Regelversioner:</b> ${(d.regler.versioner).map(x => `${esc(x.namn)} från ${esc(datumText(x.fran, { day: 'numeric', month: 'long', year: 'numeric' }))}`).join(', ')}. Allt som bokfördes före ett regelbyte står kvar som det blev och räknas aldrig om.</p>` : ''}
     <p class="liten">Handla via Interactive Brokers med USD på kontot. Med 0,25 % courtage per affär (vanligt hos svenska nätmäklare) försvinner ungefär halva avkastningen. Siffrorna är backtest på historiska S&amp;P 500-medlemmar efter kostnader, inte en garanti.</p></div></div>`;
   h += `<div class="sek">${sekHuvud(3, 'Visning')}
     <button class="knapp sek2 full" id="stor-text">${document.documentElement.classList.contains('stor') ? 'Normal text' : 'Större text'}</button>
@@ -567,7 +607,7 @@ function kurvGraf() {
       <text x="${X(sista) + 6}" y="${tv[1] + 4}" class="etikett-linje" fill="var(--muted)">S&amp;P ${nf(k.SPY[sista], 1)} kr</text>
       <line class="kors" x1="0" x2="0" y1="${PT}" y2="${H - PB}" stroke="var(--muted)" stroke-width="1" style="display:none"/>
     </svg><div class="tips num" style="display:none"></div></div>
-    <p class="liten" style="margin:6px 0 0">Svart: ${esc(nivaInfo(S.niva).namn)}. Streckad: S&amp;P 500. Grått: övriga nivåer. Dra fingret över grafen för värden.</p></figure>`;
+    <p class="liten" style="margin:6px 0 0">Tjock linje: ${esc(nivaInfo(S.niva).namn)}. Streckad: S&amp;P 500. Grått: övriga nivåer. Dra fingret över grafen för värden.</p></figure>`;
 }
 function kurvHover(e) {
   const fig = e.target.closest?.('[data-kurva]'); if (!fig) return;
@@ -640,12 +680,14 @@ function oppnaAktie(t) {
     bevaka: `Aktien har fallit men är ${pct(a.avst_pct, 1, false)} från köpnivån ${usd(a.trigger)}. ${a.poang >= 3 ? `${a.poang} av 7 översåldhetstecken är tända.` : ''}`,
     avvakta: m.oro ? `Ingen köpsignal i sikte. Köpnivån ${usd(a.trigger)} ligger ${pct(a.avst_pct, 1, false)} under kursen.` : 'Marknaden är lugn, så strategin köper inte i dag.',
   }[a.lage];
-  const forklaring = a.utanfor ? `${a.lage_bas === 'kop' ? 'Signalen är tänd' : `Aktien är nära köpnivån ${usd(a.trigger)}`}, men din risknivå (${esc(nivaInfo(S.niva).namn)}) köper bara aktier som rört sig mer än ${pct(kvalGrans(), 0, false)} i årstakt de senaste 20 dagarna. ${esc(a.t)} har rört sig ${pct(a.svol, 0, false)}. Nivå 3 (Standard) köper alla signaler.` : forkl;
+  const forklaring = a.utanfor ? `${a.lage_bas === 'kop' ? 'Signalen är tänd' : `Aktien är nära köpnivån ${usd(a.trigger)}`}, men säkerhetspoängen (${nf(a.sak, 0)}) är under ${poangKrav()}, som din risknivå (${esc(nivaInfo(S.niva).namn)}) kräver. Nivå 2 (Lugn) tar alla signaler, svaga i mindre storlek.` : forkl;
   $('#ark-innehall').innerHTML = `<button class="stang" aria-label="Stäng">✕</button>
     <div class="liten">${esc(a.sektor)}</div><h2 id="ark-rubrik" style="font-size:28px;margin:4px 0 8px">${esc(a.namn)} <span class="tk" style="font-family:var(--sans);font-size:18px;color:var(--muted)">${esc(a.t)}</span></h2>
     <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">${chip(a.lage)}
       <span class="num" style="font-size:24px;font-weight:700">${usd(a.pris)}</span><span class="num ${klass(a.chg)}">${pil(a.chg)}${pct(a.chg, 2)} i dag</span>${spark(t, 120, 40)}</div>
     <p style="margin:14px 0">${forklaring}</p>
+    ${ok(a.sak) ? `<div class="kort" style="padding:12px 16px;margin:0 0 12px"><div class="liten" style="margin-bottom:6px">Säkerhetspoäng${a.lage_bas === 'kop' ? '' : ' om signalen tänds nu'}</div>${sakMatare(a.sak)}
+      <p class="liten" style="margin:8px 0 0">Bygger på hur mycket aktien rört sig de senaste 20 dagarna, dagsrörelsen i procent av kursen och hur nära dagens botten den ligger. Hög poäng gav större studs i snitt 2000–2026, men också större svängningar. Slutlig poäng sätts på stängningen.${poangKrav() ? ` Din nivå kräver minst ${poangKrav()}.` : ''}</p></div>` : ''}
     ${pos ? `<div class="info"><b>Modellen äger ${esc(a.t)}</b> sedan ${esc(kortDatum(pos.in_datum))} (${pct(pos.pris / pos.in_kurs - 1, 1)}). Take profit: stängning över ${usd(pos.tp)}.</div>` : ''}
     <dl class="rader kort" style="padding:4px 16px 8px">
       <div><dt>Triggerpris (köp under)</dt><dd class="num">${usd(a.trigger)}</dd></div>
@@ -655,8 +697,9 @@ function oppnaAktie(t) {
       <div><dt>RSI(2)</dt><dd class="num">${nf(a.rsi2, 0)}</dd></div>
       <div><dt>Normal dagsrörelse (ATR)</dt><dd class="num">${usd(a.atr)}<small>${pct(a.atr / a.pris, 1, false)}</small></dd></div>
       <div><dt>Lägsta stängning 9 dagar</dt><dd class="num">${usd(a.l9)}</dd></div>
-      <div><dt>Rörlighet (20 dagar)</dt><dd class="num">${pct(a.svol, 0, false)}<small>i årstakt${kvalKrav() ? ` · din nivå kräver över ${pct(kvalGrans(), 0, false)}` : ''}</small></dd></div>
-    </dl>`;
+      <div><dt>Rörlighet (20 dagar)</dt><dd class="num">${pct(a.svol, 0, false)}<small>i årstakt</small></dd></div>
+    </dl>
+`;
   $('#ark').classList.add('oppen'); $('#ark-bak').classList.add('oppen');
 }
 function stangArk() { $('#ark').classList.remove('oppen'); $('#ark-bak').classList.remove('oppen'); }

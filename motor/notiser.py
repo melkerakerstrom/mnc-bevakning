@@ -96,7 +96,8 @@ def handelser(M, data):
             if kop or salj:
                 delar = []
                 if kop:
-                    delar.append("KÖP " + ", ".join(f"{k['namn']} ({k['t']})" for k in kop))
+                    delar.append("KÖP " + ", ".join(f"{k['namn']} ({k['t']}" + (f", säkerhet {k['sak']:.0f}" if k.get("sak") is not None else "")
+                                                + ")" for k in kop))
                 if salj:
                     delar.append("SÄLJ " + ", ".join(f"{s['namn']} ({s['t']})" for s in salj))
                 nycklar = [f"{d}|{n}|kop|{k['t']}" for k in kop] + [f"{d}|{n}|salj|{s['t']}" for s in salj]

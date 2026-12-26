@@ -1,7 +1,9 @@
-"""Bygger config/risknivaer.json (det appen och motorn behöver) ur risktrådens leverans.
+"""Bygger config/risknivaer.json (det appen och motorn visar om risknivåerna) ur strategitrådens leverans av
+Motvikt 2.0.
 
-Källa: /mnt/project-files/strategi/app/risk/ (risknivaer.json, data/nivaer_kurvor.csv, data/nivaer_ar.csv).
-Parametrarna för reglerna ligger i motor/regler_app.py (genererad av risktrådens r08_export.py, kopieras oförändrad).
+Källa: /mnt/project-files/strategi/v2/data/ (nivaer_v2_app.json, nyckeltal.csv, affarer_klass.csv, kurvor.csv, ar.csv,
+poang_kvintiler.csv). Reglerna själva ligger i motor/regler_v2.py (genererad av strategitrådens v06_export.py,
+kopieras oförändrad). Motvikt 1.0 (motor/regler_app.py) finns kvar för bokföringen före regelbytet.
 Kör: python verktyg/bygg_risk.py [källmapp]
 """
 import json
@@ -10,10 +12,19 @@ import sys
 
 import pandas as pd
 
-KALLA = sys.argv[1] if len(sys.argv) > 1 else "/mnt/project-files/strategi/app/risk"
+KALLA = sys.argv[1] if len(sys.argv) > 1 else "/mnt/project-files/strategi/v2"
 UT = os.path.join(os.path.dirname(__file__), "..", "config", "risknivaer.json")
-NYCKLAR = ["cagr", "vol", "sharpe", "mdd", "samsta_ar", "samsta_manad", "ar_pos", "affarer_ar", "traff", "snitt_affar",
-           "exp_aterg", "exp_karna", "lan_snitt", "lan_max"]
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from motor import regler_v2 as RV  # noqa: E402
+
+VARIANT = {"v1.0 (dagens)": "V1", "1 Försiktig": "A1", "2 Lugn": "A2", "3 Standard": "A3", "4 Offensiv": "A4",
+           "5 Månen": "A5", "S&P 500 (SPY)": "SPY"}
+PERIOD = {"Hela 2000–2026": "Hela", "IS 2000–2014": "IS", "OOS 2015–2026": "OOS"}
+AR = {"IS": 15.0, "OOS": (pd.Timestamp("2026-12-15") - pd.Timestamp("2015-01-01")).days / 365.25}
+AR["Hela"] = AR["IS"] + AR["OOS"]
+NYCKLAR = ["cagr", "vol", "sharpe", "mdd", "samsta_ar", "basta_ar", "samsta_manad", "ar_pos", "exp_aterg", "exp_karna",
+           "brutto_max", "lan_snitt", "lan_max"]
+KLASSER = ["Svag", "Normal", "Stark", "Mycket stark"]
 
 
 def r(x, n=4):
@@ -21,55 +32,97 @@ def r(x, n=4):
 
 
 def main():
-    d = json.load(open(os.path.join(KALLA, "risknivaer.json"), encoding="utf-8"))
+    D = os.path.join(KALLA, "data")
+    app = json.load(open(os.path.join(D, "nivaer_v2_app.json"), encoding="utf-8"))
+    nt = pd.read_csv(os.path.join(D, "nyckeltal.csv"))
+    nt["v"] = nt.variant.map(VARIANT)
+    nt["per"] = nt.period.map(PERIOD)
+    ak = pd.read_csv(os.path.join(D, "affarer_klass.csv"))
+    ak["v"] = ak.variant.map(VARIANT)
+
+    def stats(v, lage="bas", nycklar=NYCKLAR):
+        ut = {}
+        for per in ("IS", "OOS", "Hela"):
+            rad = nt[(nt.v == v) & (nt.lage == lage) & (nt.per == per)]
+            if not len(rad):
+                continue
+            s = {k: r(rad.iloc[0][k]) for k in nycklar if k in rad.columns}
+            a = ak[(ak.v == v) & ((ak.period == per) if per != "Hela" else True)]
+            if len(a) and lage == "bas":
+                n = a.n.sum()
+                s.update(affarer_ar=r(n / AR[per], 1), traff=r((a.traff * a.n).sum() / n),
+                         snitt_affar=r((a.snitt * a.n).sum() / n, 5), affarer=int(n))
+            ut[per] = s
+        return ut
+
+    def klasser(v):
+        ut = {}
+        for k in KLASSER:
+            a = ak[(ak.v == v) & (ak.period == "OOS") & (ak.klass == k)]
+            if len(a):
+                x = a.iloc[0]
+                ut[k] = dict(n=int(x.n), snitt=r(x.snitt, 5), traff=r(x.traff), vikt=r(x.snittvikt))
+        return ut
+
     nivaer = []
-    for n in d["nivaer"]:
-        p = n["parametrar"]
-        st = {per: {k: r(v) for k, v in n["stats"]["fordrojning_0"][per].items() if k in NYCKLAR}
-              for per in ("IS", "OOS", "Hela")}
-        st1 = {per: {k: r(v) for k, v in n["stats"]["fordrojning_1"][per].items() if k in ("cagr", "sharpe", "mdd")}
-               for per in ("OOS", "Hela")}
+    for key, n in sorted(app["nivaer"].items(), key=lambda z: int(z[0])):
+        niva = int(key)
+        p = RV.parametrar(niva)
+        assert all(abs(float(p[k]) - float(n["parametrar"][k])) < 1e-12 for k in ("platsvikt", "lam", "min_poang", "platser",
+                                                                                  "max_nya_dag", "vol_mal", "bruttotak",
+                                                                                  "karnmultipel", "stop_k")), niva
+        nk = n["nyckeltal"]
         nivaer.append(dict(
-            niva=n["niva"], namn=n["namn"], beskrivning=n["beskrivning"], app_text=n["app_text"],
-            karna_mult=p["karnmultipel"], platsvikt=p["platsvikt"], platser=p["platser"], vol_mal=p["vol_mal"],
-            max_nya_per_dag=p["max_nya_dag"], brutto_tak=p["bruttotak"], havstang_max=p["havstangstak"],
-            stop=dict(typ="atr", k=p["stop_k"], basis="stangning" if p["stop_typ"].startswith("st") else "intradag"),
-            kvalitet_min=p["kvalitetskrav"], stats=st, stats_dag_efter=st1))
-    spy = {per: {k: r(v) for k, v in d["jamforelse_spy"][per].items() if k in NYCKLAR} for per in ("IS", "OOS", "Hela")}
-    info3 = {s["period"]: {k: r(s[k]) for k in ("cagr", "sharpe", "mdd")}
-             for s in d["info_niva3_med_kvalitetskrav"]["stats"] if s.get("fordrojning") == 0}
-    # månadskurvor (sista veckovärdet i varje månad), A1–A5 och SPY
-    k = pd.read_csv(os.path.join(KALLA, "data", "nivaer_kurvor.csv"), parse_dates=["datum"]).set_index("datum")
-    km = k[["A1", "A2", "A3", "A4", "A5", "SPY"]].resample("ME").last().dropna()
+            niva=niva, namn=n["namn"], beskrivning=n["text"], rekommenderad=niva == app["rekommenderad_niva"],
+            karna_mult=p["karnmultipel"], platsvikt=p["platsvikt"], platser=p["platser"],
+            vol_mal=p["vol_mal"] if p["vol_mal"] < 5 else None, max_nya_per_dag=p["max_nya_dag"],
+            brutto_tak=p["bruttotak"], lam=p["lam"], min_poang=p["min_poang"], max_faktor=1 + p["lam"],
+            min_vikt=r(p["min_vikt"], 5), stop=dict(typ="atr", k=p["stop_k"], basis="stangning"),
+            stats=stats(f"A{niva}"), stats_dag_efter=stats(f"A{niva}", "1 dag sen", ["cagr", "sharpe", "mdd"]),
+            fore_efter=dict(cagr_fore_2015=r(nk["cagr_fore_2015"]), cagr_efter_2015=r(nk["cagr_efter_2015"]),
+                            cagr_efter_2015_1_dag_sen=r(nk["cagr_efter_2015_1_dag_sen"]),
+                            mdd_efter_2015=r(nk["storsta_nedgang_efter_2015"])),
+            tio_ar=dict(median=r(nk["tio_ar_median_cagr"]), p05=r(nk["tio_ar_p05_cagr"]),
+                        risk_nedgang_30=r(nk["tio_ar_risk_nedgang_30"]), risk_nedgang_50=r(nk["tio_ar_risk_nedgang_50"])),
+            klasser=klasser(f"A{niva}")))
+    # veckokurvor -> månadskurvor (sista värdet i månaden)
+    k = pd.read_csv(os.path.join(D, "kurvor.csv"), parse_dates=["Date"]).set_index("Date").rename(columns=VARIANT)
+    km = k[["V1", "A1", "A2", "A3", "A4", "A5", "SPY"]].resample("ME").last().dropna()
     kurvor = dict(datum=[x.strftime("%Y-%m") for x in km.index],
                   **{c: [round(float(v), 3) for v in km[c]] for c in km.columns})
-    ar = pd.read_csv(os.path.join(KALLA, "data", "nivaer_ar.csv"))
-    ar_ut = dict(ar=[int(x) for x in ar["ar"]], **{c: [r(v) for v in ar[c]] for c in ["A1", "A2", "A3", "A4", "A5", "SPY"]})
+    ar = pd.read_csv(os.path.join(D, "ar.csv"))
+    ar["v"] = ar.variant.map(VARIANT)
+    aw = ar.pivot(index="ar", columns="v", values="avk").sort_index()
+    ar_ut = dict(ar=[int(x) for x in aw.index], **{c: [r(v) for v in aw[c]] for c in ["V1", "A1", "A2", "A3", "A4", "A5", "SPY"]})
+    kv = pd.read_csv(os.path.join(D, "poang_kvintiler.csv"))
+    kv = kv[kv.period == "OOS"]
     ut = dict(
-        version=d["version"], skapad=d["skapad"], kalibrerad=True,
-        metod=dict(universum=d["metod"]["universum"], perioder=d["metod"]["perioder"], kostnad=d["metod"]["kostnad"],
-                   lan=d["metod"]["lan"], isk=d["metod"]["isk"]),
-        lanerantetillagg=0.015,
-        nivaer=nivaer, spy=spy, niva3_med_kvalitetskrav=info3, kurvor=kurvor, ar=ar_ut,
+        version=app["version"], skapad=app["skapad"], kalibrerad=True, kalla=app["kalla"],
+        rekommenderad=app["rekommenderad_niva"],
+        metod=dict(universum="Historiska S&P 500-medlemmar (överlevnadsfritt), 2000–2026",
+                   perioder="Inställt på 2000–2014, kontrollerat på 2015–2026",
+                   kostnad="5 punkter per affär och sida, indexfond 3 punkter", lan="Kassaränta + 1,5 %",
+                   isk="ISK-skatt på ökat lån räknad"),
+        lanerantetillagg=RV.LANE_PASLAG,
+        nivaer=nivaer, spy=stats("SPY"), v1=stats("V1"), kurvor=kurvor, ar=ar_ut,
+        sakerhet=dict(
+            regel="Säkerhetspoäng 0–100 per köpsignal ur tre saker på signaldagen: hur mycket aktien rört sig de senaste "
+                  "20 dagarna, dagsrörelsen (ATR) i procent av kursen och hur nära dagens botten den stängde. Högre poäng = "
+                  "större studs i snitt, men också större svängningar.",
+            klasser=[dict(namn="Svag", fran=0, till=40), dict(namn="Normal", fran=40, till=70),
+                     dict(namn="Stark", fran=70, till=90), dict(namn="Mycket stark", fran=90, till=100)],
+            kvintiler=[dict(kvintil=int(x.kvintil), n=int(x.n), snitt=r(x.snitt, 5), traff=r(x.traff), pf=r(x.pf, 3))
+                       for x in kv.itertuples()]),
         stop_loss=dict(regel="Sälj på stängningen om aktien stänger på eller under köpkursen − 4 × ATR(14). "
-                             "Nivån sätts vid köpet och ligger fast.", slutsats=d["stop_loss"]["slutsats"]),
+                             "Nivån sätts vid köpet och ligger fast."),
         take_profit=dict(regel="Sälj första dag aktien stänger över föregående dags högsta (högst 10 handelsdagar).",
-                         slutsats=d["take_profit"]["slutsats"], **{kk: r(v) for kk, v in TP(d).items()}),
-        havstang=dict(regel="Ingen hävstång per affär: inget kvalitetsmått höll för extra storlek.",
-                      slutsats=d["havstang"]["slutsats"]),
-        kvalitet=dict(regel="Nivå 1, 2, 4 och 5 köper bara aktier som rört sig mycket de senaste 20 dagarna "
-                            "(20-dagars volatilitet över 60 % i årstakt). Där var studsen störst både 2000–2014 och 2015–2026.",
-                      svol_grans=0.6),
+                         **{kk: r(v) for kk, v in RV.TAKE_PROFIT.items()}),
+        havstang=dict(regel="Bra affärer köps större (storleksfaktor upp till 1 + λ). Bara nivå 3 får låna: upp till 150 % "
+                            "investerat när aktieaffärerna och indexfonden är aktiva samtidigt."),
     )
     with open(UT, "w", encoding="utf-8") as fh:
         json.dump(ut, fh, ensure_ascii=False, separators=(",", ":"))
     print("skrev", UT, os.path.getsize(UT), "byte")
-
-
-def TP(d):
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-    from motor import regler_app as RA
-    return {k: v for k, v in RA.TAKE_PROFIT.items()}
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Bygger en fristående förhandsvisning (en HTML-fil) med riktiga data: läget nu + ett simulerat beslutsläge."""
 import base64, datetime as dt, json, os, re, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from motor import kor
+from motor import kor, risk
 from motor.kor import Motor, NY
 ROT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 M = Motor(os.path.join(ROT, "lokal", "tillstand.json"), os.path.join(ROT, "lokal", "ut"))
@@ -12,7 +12,12 @@ sim = None
 if tid:
     T = Motor(os.path.join(tempfile.mkdtemp(), "t.json"), tempfile.mkdtemp())
     T.mem, T.hist, T.spx_lang = M.mem, M.hist, M.spx_lang
+    # valfritt: låtsas att en senare regelversion redan gäller (bara i förhandsvisningens simulering)
+    gammal = risk.VERSIONER[-1]["fran"]
+    if len(sys.argv) > 2:
+        risk.VERSIONER[-1]["fran"] = sys.argv[2]
     sim = T.skanna(dt.datetime.fromisoformat(tid).replace(tzinfo=NY))
+    risk.VERSIONER[-1]["fran"] = gammal
     sim["simulerad"] = True
 D = os.path.join(ROT, "docs")
 html = open(os.path.join(D, "index.html"), encoding="utf-8").read()

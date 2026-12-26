@@ -28,7 +28,7 @@ STRAT = json.load(open(os.path.join(ROT, "config", "strategi.json"), encoding="u
 KAL = json.load(open(os.path.join(ROT, "config", "kalender.json"), encoding="utf-8"))
 STAT = json.load(open(os.path.join(ROT, "config", "statistik.json"), encoding="utf-8"))
 APPCFG = json.load(open(os.path.join(ROT, "config", "app.json"), encoding="utf-8"))
-REGLER = json.load(open(os.path.join(ROT, "config", "regelversion.json"), encoding="utf-8"))
+REGLER = risk.VERSIONER  # regelversioner med datum (config/regelversion.json)
 STANGT = {pd.Timestamp(d).date() for d in KAL["stangt"]}
 HALV = {pd.Timestamp(d).date() for d in KAL["halvdag_1300"]}
 EXTRA = {"^GSPC": "2y", "^VIX": "3mo", "^IRX": "1mo", "SPY": "1y", "SEK=X": "1mo"}
@@ -152,12 +152,14 @@ class Motor:
                 t.setdefault("v", "1.0")
 
     def regelbyte(self, st, dag):
-        """Lägger till en ny regelversion i nivåns historik från och med 'dag'. Tidigare bokföring rörs inte."""
+        """Lägger till regelversionen som gäller 'dag' i nivåns historik om den är ny (från och med 'dag', första
+        handelsdagen med de nya reglerna). Tidigare bokföring rörs inte."""
+        v = risk.version(dag)
         h = st.setdefault("regelhistorik", [])
-        if not h or h[-1]["version"] != REGLER["version"]:
-            h.append(dict(version=REGLER["version"], fran=str(dag), namn=REGLER.get("namn"),
-                          beskrivning=REGLER.get("beskrivning")))
-            logg(f"nivå {st['niva']}: regelversion {REGLER['version']} gäller från {dag}")
+        if not h or h[-1]["version"] != v["version"]:
+            h.append(dict(version=v["version"], fran=str(pd.Timestamp(dag).date()), namn=v.get("namn"),
+                          beskrivning=v.get("beskrivning")))
+            logg(f"nivå {st['niva']}: regelversion {v['version']} gäller från {pd.Timestamp(dag).date()}")
 
     # --- data
     def hamta(self):
@@ -328,12 +330,12 @@ class Motor:
                 if not risk.godkand(kv, n):
                     logg(f"nivå {n}: {r.ticker} klarar inte kvalitetskravet (vol {a['vol20']:.0%}), köps inte")
                     continue
-                belopp = risk.platsvikt(n, m["vol20"]) * start
+                belopp = risk.platsvikt(n, m["vol20"], "1.0") * start
                 andelar = belopp / float(r.in_kurs)
                 st["kassa"] -= belopp * (1 + 5e-4)
                 st["positioner"].append(dict(ticker=r.ticker, del_="aktie", signal_datum=r.signal_datum, in_datum=r.in_datum,
                                              in_kurs=float(r.in_kurs), andelar=andelar,
-                                             stop=risk.stopniva(float(r.in_kurs), a["atr"], n), kval=kv, havstang=1.0,
+                                             stop=risk.stopniva(float(r.in_kurs), a["atr"], n, "1.0"), kval=kv, havstang=1.0,
                                              vikt=belopp / start, atr=a["atr"], svol=a["vol20"]))
                 st["positioner"][-1]["del"] = st["positioner"][-1].pop("del_")
                 st["transaktioner"].append(dict(datum=r.in_datum, ticker=r.ticker, del_="aktie", handling="köp", andelar=andelar,
@@ -373,12 +375,12 @@ class Motor:
                     if info is None:
                         h = self.hist[t["ticker"]][self.hist[t["ticker"]].index <= pd.Timestamp(t["datum"])]
                         a = SG.analys(h, True)
-                        info = dict(signal_datum=t["datum"], stop=risk.stopniva(t["kurs"], a["atr"], n), kval=None,
+                        info = dict(signal_datum=t["datum"], stop=risk.stopniva(t["kurs"], a["atr"], n, risk.ver(t["datum"])), kval=None,
                                     havstang=1.0, vikt=t["belopp"] / nav[0]["nav"], atr=a["atr"])
                     pos.append(dict(ticker=t["ticker"], del_="aktie", signal_datum=info.get("signal_datum", t["datum"]),
                                     in_datum=t["datum"], in_kurs=t["kurs"], andelar=t["andelar"], stop=info.get("stop"),
                                     kval=info.get("kval"), havstang=info.get("havstang", 1.0), vikt=info.get("vikt"),
-                                    atr=info.get("atr")))
+                                    atr=info.get("atr"), **{k: info[k] for k in ("sakerhet", "faktor", "lan", "hav_text") if k in info}))
                     pos[-1]["del"] = pos[-1].pop("del_")
                 elif t.get("del") == "aktie" and t["handling"] == "sälj":
                     pos = [p for p in pos if not (p["ticker"] == t["ticker"] and p["in_datum"] == t.get("in_datum"))]
@@ -390,6 +392,8 @@ class Motor:
                         pos.append(dict(ticker=P.KARNA, signal_datum=t["datum"], in_datum=t["datum"], in_kurs=t["kurs"],
                                         andelar=ny, stop=None, kval=None, havstang=1.0, vikt=None, atr=None, **{"del": "karna"}))
             st["positioner"], st["transaktioner"], st["nav"] = pos, tr, nav
+            rh = st.get("regelhistorik") or []
+            st["regelhistorik"] = rh[:1] + [x for x in rh[1:] if pd.Timestamp(x["fran"]) < fran]
             st["kassa"], st["senast_bokford"], st["beslut"] = nav[-1]["kassa"], d0, None
             st.setdefault("rattelser", []).append(dict(datum=str(dt.date.today()), fran=str(fran.date()), orsak=orsak,
                                                        borttaget=fore))
@@ -450,11 +454,12 @@ class Motor:
         for n in risk.NIVAER:
             st = self.niva_st(n, d)
             if f in ("oppen", "beslut", "stangning") and vy == "idag":
+                self.regelbyte(st, d)
                 lasa = f == "beslut"
                 if f == "stangning" and (st.get("beslut") or {}).get("datum") == str(d):
                     b = st["beslut"]
                 else:
-                    b = P.besluta(st, n, d, S, self.hist, m["vol20"], m["vix_forra"], lasa=lasa)
+                    b = P.besluta(st, n, d, S, self.hist, m["vol20"], m["vix_forra"], lasa=lasa, kw=m["karna_vikt"])
             else:
                 b = dict(datum=str(d), salj=[], kop=[], last=False)
             beslut[n] = b
@@ -475,11 +480,16 @@ class Motor:
         o, b, mo, s = sessionstider(d)
         namn = self.mem["namn"].to_dict()
         sektor = self.mem["sektor"].to_dict()
-        S = S.sort_values("score", ascending=False)
         kol = ["t", "namn", "sektor", "pris", "chg", "lage", "score", "trigger", "avst_pct", "avst_atr", "ibs", "rsi2",
-               "poang", "atr", "forra_hog", "hog", "lag", "l9", "signal", "svol"]
+               "poang", "atr", "forra_hog", "hog", "lag", "l9", "signal", "svol", "sak"]
+        # säkerhetspoäng (2.0) för aktier med tänd eller nära signal: på senaste kurs, slutlig på stängningen
+        sak = {tk: round(risk.sakerhet(r)["poang"], 1) for tk, r in zip(S.index, S.to_dict("records"))
+               if r["lage"] in ("kop", "nara") or r["signal"]}
+        # ordning i appen: närmast köp först, bland tända signaler högst säkerhetspoäng först (köpordningen)
+        S = S.assign(_sak=pd.Series(sak, dtype=float)).sort_values(["score", "_sak"], ascending=False, na_position="last")
         akt = [[tk, namn.get(tk, tk), sektor.get(tk, ""), r.pris, r.chg, r.lage, int(r.score), r.trigger, r.avst_pct,
-                r.avst_atr, r.ibs, r.rsi2, int(r.poang), r.atr, r.forra_hog, r.hog, r.lag, r.l9, bool(r.signal), r.vol20]
+                r.avst_atr, r.ibs, r.rsi2, int(r.poang), r.atr, r.forra_hog, r.hog, r.lag, r.l9, bool(r.signal), r.vol20,
+                sak.get(tk)]
                for tk, r in S.iterrows()]
         tider = dict(datum=str(d), oppnar_se=se(o), beslut_se=se(b), moc_se=se(mo), stanger_se=se(s), halvdag=d in HALV,
                      nasta=str(nasta_handelsdag(d)), oppnar_unix=int(o.timestamp()), beslut_unix=int(b.timestamp()),
@@ -502,7 +512,8 @@ class Motor:
             antal=dict(kop=int((S.lage == "kop").sum()), nara=int((S.lage == "nara").sum()),
                        bevaka=int((S.lage == "bevaka").sum()), avvakta=int((S.lage == "avvakta").sum()),
                        signal=int(S.signal.sum()), totalt=len(S)),
-            nivaer=niv, risk=risk.offentlig(), statistik=STAT, serier=serier, regler=REGLER,
+            nivaer=niv, risk=risk.offentlig(), statistik=STAT, serier=serier,
+            regler=dict(risk.version(d), versioner=REGLER),
             rattelser=[{k: v for k, v in r.items() if k != "borttaget"} for r in self.st.get("rattelser", [])],
             prenumeranter=[p["id"] for p in self.st.get("prenumeranter", [])],
             kalla="Kurser: Yahoo Finance (siffror, ca 0–2 min fördröjning). Signaler och råd: M.N.C:s egna regler och backtester."))
@@ -512,14 +523,20 @@ class Motor:
         nst = risk.NIVAER[n]["stats"]["OOS"]
         hogd_kolumn = "hog" if (vy == "nasta" or f == "efter") else "forra_hog"
         kop = []
+        v = risk.ver(d)
         for k in b["kop"]:
             r = S.loc[k["ticker"]] if k["ticker"] in S.index else None
             kurs = float(r.pris) if r is not None else k["kurs"]
             atr = float(r.atr) if r is not None else k.get("atr")
-            stop = risk.stopniva(kurs, atr, n)
+            stop = risk.stopniva(kurs, atr, n, v)
             rk, rk_bra = risk.riktkurs(kurs, atr)
+            sk = k.get("sakerhet")
+            ks = risk.klass_stats(n, sk["klass"]) if sk else None
             kop.append(dict(t=k["ticker"], namn=namn.get(k["ticker"], k["ticker"]), kurs=kurs, vikt=k["vikt"],
                             havstang=k.get("havstang", 1.0), kval=k.get("kval"), stop=stop,
+                            sak=sk["poang"] if sk else None, sak_klass=sk["klass"] if sk else None,
+                            lan=k.get("lan"), hav_text=k.get("hav_text"), klass_stats=ks,
+                            faktor=k.get("faktor"), bas_vikt=risk.platsvikt(n, m["vol20"], v),
                             stop_pct=(stop / kurs - 1) if stop else None,
                             tp=float(r.hog) if r is not None else None, riktkurs=rk, riktkurs_bra=rk_bra,
                             mal_pct=risk.CFG["take_profit"]["median_vinst_pct"],
@@ -545,9 +562,11 @@ class Motor:
             pos.append(dict(t=tk, namn=namn.get(tk, tk), in_datum=p["in_datum"], in_kurs=p["in_kurs"], pris=pris,
                             avk=pris / p["in_kurs"] - 1, vikt=p.get("vikt"), andelar=p["andelar"], dag=dag_nr, tp=tp,
                             stop=p.get("stop"), havstang=p.get("havstang", 1.0), status=status, orsak=orsak,
+                            sak=(p.get("sakerhet") or {}).get("poang"), sak_klass=(p.get("sakerhet") or {}).get("klass"),
+                            faktor=p.get("faktor"),
                             salj_senast=str(SG.lagg_till_handelsdagar(pd.Timestamp(p["signal_datum"]), 10, STANGT).date())))
-        nv = risk.NIVAER[n]
-        mal = risk.karnvikt(n, m["karna_vikt"], P.mr_exp(st, self.hist))
+        nv = risk.param(n, v)
+        mal = risk.karnvikt(n, m["karna_vikt"], P.mr_exp(st, self.hist), v)
         kp = [p for p in st["positioner"] if p["del"] == "karna"]
         spy = self.hist["SPY"].Close.iloc[-1]
         karna_nu = sum(p["andelar"] for p in kp) * spy / P.nav(st, self.hist) if kp else 0.0
@@ -559,10 +578,12 @@ class Motor:
         spy0 = float(spy_ser[spy_ser.index <= pd.Timestamp(st["start"])].iloc[-1]) if len(navser) else None
         jmf = [[x["datum"], float(spy_ser[spy_ser.index <= pd.Timestamp(x["datum"])].iloc[-1]) / spy0 * st["startkapital"]]
                for x in st["nav"]] if spy0 else []
-        return dict(niva=n, kop=kop, salj=salj, last=b.get("last", False), positioner=pos,
+        navn = P.nav(st, self.hist)
+        lan = max(0.0, -st["kassa"] / navn) if navn > 0 else 0.0
+        return dict(niva=n, kop=kop, salj=salj, last=b.get("last", False), positioner=pos, version=v, lan=lan,
                     regelhistorik=st.get("regelhistorik", []), start=st.get("start"),
                     rattelser=[{k: v for k, v in r.items()} for r in st.get("rattelser", [])],
-                    karna_hist=[[x["datum"], x.get("karna", 0), x.get("mr", 0)] for x in st["nav"]],
+                    karna_hist=[[x["datum"], x.get("karna", 0), x.get("mr", 0), x.get("lan", 0)] for x in st["nav"]],
                     karna=dict(mal=mal, nu=karna_nu), nav=navser, spy=jmf, sammanfattning=P.sammanfatta(st),
                     nav_nu=P.nav(st, self.hist), affarer=aff, lediga=nv["platser"] - len(pos))
 
