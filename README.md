@@ -79,7 +79,12 @@ Vänta eller För sent), ett ingångspris med köpzon (bra pris, betala högst, 
 säljdag med tre krav för att behålla längre, nödbroms och ett säkerhetsbetyg 0–100 (Hög, Medel, Låg). Varje aktie
 öppnas i ett blad med beslutet, en knapp till aktien hos Avanza, köpzonen, planen i ordning, säkerheten, säljdagen,
 varför, chansen, risk 1–5 och kontrollerna. Avsnittet "Så handlar du" förklarar signalerna och visar hur väl
-säkerhetsbetyget stämde i provet. Listorna är egna beräkningar på kurser och rapportsiffror och påverkar aldrig Motvikt eller
+säkerhetsbetyget stämde i provet. Från version 1.3 har varje köpbar aktie en räknad avkastning till första säljdagen
+(börsens vanliga uppgång plus listans försprång plus en liten justering för kursens styrka och bolagets siffror). Listraden
+visar snittet och tiden, bladet visar snittet stort med spannet där åtta av tio hamnar (stapel med noll markerad), hur många
+av tio som slutar med förlust, delarna som bygger upp siffran och vad 10 000 kr blir. Siffran visas aldrig utan spann eller
+förlustchans och kallas räknat snitt, aldrig mål. Avsnittet "Förväntad avkastning" visar hur räkningen höll på åtta börser
+som inte användes när den togs fram. Köpta aktier behåller siffran från köpdagen. Listorna är egna beräkningar på kurser och rapportsiffror och påverkar aldrig Motvikt eller
 modellportföljerna. Motorn kör dem en gång per svensk handelsdag efter 18.15 i en egen process under loopen
 (`python -m motor.kor rek`, reserv i kvällens registreringskörning). Den skriver krypterade `rek.json` och
 `rek_tillstand.json` samt `rek_status.json` på datagrenen; vid fel står gårdagens listor kvar. Växeln visas först när

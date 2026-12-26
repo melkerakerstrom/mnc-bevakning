@@ -26,12 +26,12 @@ def kor(l, bana, lagsta=None, steg=1, slut=N, rang=.9):
     lag = pd.DataFrame(1.0, IX, A.columns)
     for k, v in (lagsta or {}).items():
         lag.iloc[SIG + k, 0] = v / A.iloc[SIG + k, 0]
-    p = dict(lista=l, s="X", signal=str(IX[SIG].date()), listad=str(IX[SIG].date()), status="ny", kop_dag=None, v=1.0, b=1.0)
+    p = dict(lista=l, s="X", signal=str(IX[SIG].date()), listad=str(IX[SIG].date()), status="ny", kop_dag=None, v=1.0, b=1.0, rang=rang)
     st = dict(poster=[p], version=R.VERSION, start="2024-01-01")
     u = pd.DataFrame(dict(namn=A.columns, bors="Stockholm", avanza=1.0), A.columns)
     for n in list(range(SIG, slut, steg)) + [slut - 1]:
         g = R.Granskning.__new__(R.Granskning)
-        g.u, g.st = u, st
+        g.u, g.st, g.B = u, st, R._json("rek_bevis.json")
         a = A.iloc[:n + 1]
         m = R.signaler(a, a, a * 0 + 1e6, False)
         g.mat = {"Stockholm": dict(m, lag=lag.iloc[:n + 1])}
@@ -69,10 +69,28 @@ for steg in (1, 3):                                            # samma svar oavs
     p, _, x = kor("lang", lambda k: 1.0 if k == 0 else .97 if k < 40 else .74, steg=steg)
     assert p["ut_dag"] == str(IX[SIG + 41].date()) and "Nödbroms" in p["ut_skal"], p
     lika(p["v"], x.iloc[SIG + 41] / p["kop_kurs"])
+    lika(p["prov_v"], p["v"] - 1)                              # bromsade affärer räknas med när förväntan rättas
     # 7. långsiktig och stark: förlängs ett halvår efter dag 252
     p, _, _ = kor("lang", lambda k: 1.002 ** k, steg=steg)
     assert p.get("forlangd", 0) >= 1 and p["status"] == "aktiv", p
 for x, y in ((29.88, 29.8), (314.67, 314), (1.956, 1.95), (0.8149, .814), (1234, 1230)):
     lika(R.jamnt(x), y)
 lika(R.sakerhet(.02, .02)["poang"], round(100 / (1 + np.exp(.658 + 1.555 * np.log(.02 * 252 ** .5)))))
+# förväntad avkastning: delarna summerar, lugn aktie ger smalare spann och mindre chans till förlust, starkare och bättre bolag ger högre snitt
+M = R._json("rek_bevis.json")["vantad"]["modell"]
+for l in R.LISTOR:
+    L = M["listor"][l]
+    n, lugn, vild = (R.vantad(M, l, v, v, L["m_styrka"], L["m_bolag"]) for v in (.02, .01, .04))
+    lika(n["snitt"], (1 + M["marknad"]) ** (L["dagar"] / 252) - 1 + L["forsprang"])
+    lika(n["snitt"], sum(n["delar"].values()))
+    assert vild["lag_utan_broms"] < n["lag_utan_broms"] < lugn["lag_utan_broms"] < lugn["median"] < lugn["hog"] < n["hog"] < vild["hog"]
+    assert lugn["forlust"] < n["forlust"] < vild["forlust"] and (l == "kort" or vild["lag"] == -R.BROMS_GOLV)
+    assert R.vantad(M, l, .02, .02, 1, 1)["snitt"] > n["snitt"] > R.vantad(M, l, .02, .02, .5, 0)["snitt"]
+    lika(R.vantad(M, l, .02, np.nan, None, None)["snitt"], n["snitt"])
+    z, h = np.array(M["horisont"][str(L["dagar"])]["z"]), M["horisont"][str(L["dagar"])]["sigma"]      # formeln en gång till, från grunden
+    s_ = np.exp(h[0] + (h[1] + h[2]) * np.log(.02 * 252 ** .5)) * (L["dagar"] / 252) ** .5
+    lika(n["median"], (1 + n["snitt"]) * np.exp(-s_ ** 2 / 2 + s_ * z[50]) - 1)
+    lika(n["hog"], (1 + n["snitt"]) * np.exp(-s_ ** 2 / 2 + s_ * z[90]) - 1)
+p, _, x = kor("medel", lambda k: 1.002 ** k)
+assert p["vantad"] and .02 < p["vantad"]["snitt"] < .12 and abs(p["prov_v"] - (x.iloc[SIG + 21 + 126] / x.iloc[SIG + 21] - 1)) < 1e-9, p
 print("alla planprov godkända")

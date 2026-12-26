@@ -412,11 +412,23 @@ const rekDag = (x, o = { day: 'numeric', month: 'short' }) => x ? esc(datumText(
 const rekLista = id => (S.rek?.listor || []).find(x => x.id === id);
 const pctTal = (v, d = 1) => ok(v) ? (v > 0 ? '+' : '') + nf(v, d) + '\u00a0%' : '–';   // tal som redan är i procent
 
+const VTID = { 'ett år': 'ett år', '6 månader': '6 mån', '3 månader': '3 mån' };
+const stor = t => t.charAt(0).toUpperCase() + t.slice(1);
+/* Avrundar delarna till tiondels procent så att de summerar exakt till det avrundade totalet (största rest). */
+function delarTiondel(x) {
+  const u = x.map(v => v * 1000), f = u.map(Math.floor), mal = Math.round(u.reduce((a, b) => a + b, 0));
+  const ordn = u.map((v, i) => [v - f[i], i]).sort((a, b) => b[0] - a[0]);
+  const rest = mal - f.reduce((a, b) => a + b, 0);
+  for (let k = 0; k < rest; k++) f[ordn[k % f.length][1]]++;
+  return { delar: f.map(v => v / 1000), summa: mal / 1000 };
+}
+const TIOORD = ['noll', 'en', 'två', 'tre', 'fyra', 'fem', 'sex', 'sju', 'åtta', 'nio', 'tio'];
 function rekRad(L, a) {
   const [c, t] = rekChip(a), sk = a.sakerhet, tr = a.trigger, g = a.ingang || {};
   const n2 = rekAgd(a) ? a.salj.rubrik : a.beslut === 'klar' || !tr ? [a.kop_senast || a.beslut !== 'kop' ? a.rad : '', a.bors, a.bransch].filter(Boolean).join(' · ')
     : tr.lage === 'kop' && g.kop_senast ? `Köp senast ${datumText(g.kop_senast, { day: 'numeric', month: 'short' })} · högst ${rekPris(g.hogst, a.valuta)}` : tr.rubrik;
-  const h = ok(a.avk) ? `<span class="${klass(a.avk)}">${pil(a.avk)}${pct(a.avk, 1)}</span><br><small>sedan köp</small>`
+  const v = a.vantad, h = ok(a.avk) ? `<span class="${klass(a.avk)}">${pil(a.avk)}${pct(a.avk, 1)}</span><br><small>sedan köp</small>`
+    : v?.visa ? `<span class="p">${esc(v.visa)}</span><br><small>på ${esc(VTID[v.tid] || v.tid || '')}</small>`
     : sk && ok(sk.poang) ? `<span class="p">${nf(sk.poang, 0)}</span><i class="msak" aria-hidden="true"><b style="width:${Math.max(4, Math.min(100, sk.poang)).toFixed(0)}%;background:var(--${REKSAK[sk.klass] || 'behall'})"></b></i><small>säkerhet</small>`
     : `<span class="p">${nf(a.styrka, 0)}</span><br><small>styrka</small>`;
   return `<li><button data-rek="${esc(L.id)}:${esc(a.s)}"><span class="chip c-${c}">${esc(t)}</span>
@@ -450,20 +462,64 @@ function staplar(n) {
     ${s.map((v, i) => `<rect x="${i * bw + 3}" y="${v >= 0 ? Y0 - v / m * (Y0 - 2) : Y0}" width="${bw - 6}" height="${Math.max(1, Math.abs(v) / m * (Y0 - 2))}" rx="2" fill="${n.neutral ? 'var(--behall)' : v >= 0 ? 'var(--pos)' : 'var(--neg)'}"><title>${pctTal(v)}</title></rect>`).join('')}
     </svg>${et.length === 2 ? `<div class="mini-et"><span>${esc(et[0])}</span><span>${esc(et[1])}</span></div>` : ''}</div>`;
 }
-function kalibrering(b) {
+function kalibrering(b, o = {}) {
   const K = (b?.kurva || []).filter(x => ok(x.forutsagt) && ok(x.utfall)); if (K.length < 3) return '';
   const W = 320, H = 200, PL = 34, PR = 10, PT = 10, PB = 30, mx = Math.ceil(Math.max(...K.flatMap(x => [x.forutsagt, x.utfall])) / 10) * 10;
   const X = v => PL + v / mx * (W - PL - PR), Y = v => PT + (1 - v / mx) * (H - PT - PB);
   let ax = '';
   for (let t = 0; t <= mx; t += 10) ax += `<line x1="${PL}" x2="${W - PR}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--rule)"/><text x="${PL - 5}" y="${Y(t) + 4}" class="axel" text-anchor="end">${t}</text>${t ? `<text x="${X(t)}" y="${H - PB + 14}" class="axel" text-anchor="middle">${t}</text>` : ''}`;
   const pts = K.map(x => `${X(x.forutsagt).toFixed(1)},${Y(x.utfall).toFixed(1)}`).join(' ');
-  return `<figure class="kurva" style="margin:10px 0 0"><svg class="graf" viewBox="0 0 ${W} ${H}" style="aspect-ratio:${W}/${H};height:auto" role="img" aria-label="Förutsagd mot verklig andel som föll minst 20 procent">${ax}
+  return `<figure class="kurva" style="margin:10px 0 0"><svg class="graf" viewBox="0 0 ${W} ${H}" style="aspect-ratio:${W}/${H};height:auto" role="img" aria-label="${o.aria || 'Förutsagd mot verklig andel som föll minst 20 procent'}">${ax}
     <line x1="${X(0)}" y1="${Y(0)}" x2="${X(mx)}" y2="${Y(mx)}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 4"/>
     <text x="${X(mx * .45)}" y="${Y(mx * .45) + 15}" class="axel" text-anchor="middle" transform="rotate(${(-Math.atan((H - PT - PB) / (W - PL - PR)) * 180 / Math.PI).toFixed(1)} ${X(mx * .45)} ${Y(mx * .45) + 15})">helt rätt</text>
     <polyline points="${pts}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>
     ${K.map(x => `<g><title>Förutsagt ${nf(x.forutsagt, 0)} %, verkligt ${nf(x.utfall, 0)} %</title><circle cx="${X(x.forutsagt)}" cy="${Y(x.utfall)}" r="10" fill="transparent"/><circle cx="${X(x.forutsagt)}" cy="${Y(x.utfall)}" r="4" fill="var(--ink)" stroke="var(--surface)" stroke-width="2"/></g>`).join('')}
-    <text x="${(PL + W - PR) / 2}" y="${H - 3}" class="axel" text-anchor="middle">Förutsagt, % som föll minst 20 %</text></svg>
-    <figcaption class="liten">Lodrätt: hur många som verkligen föll minst 20 % inom sex månader. Prickarna ligger nära den streckade linjen, så betyget stämde.</figcaption></figure>`;
+    <text x="${(PL + W - PR) / 2}" y="${H - 3}" class="axel" text-anchor="middle">${o.x || 'Förutsagt, % som föll minst 20 %'}</text></svg>
+    <figcaption class="liten">${o.text || 'Lodrätt: hur många som verkligen föll minst 20 % inom sex månader. Prickarna ligger nära den streckade linjen, så betyget stämde.'}</figcaption></figure>`;
+}
+function rekVantadAvsnitt(V, L, i) {
+  if (!V) return '';
+  const b = V.bevis || {}, LL = b.listor || [], namn = id => L.find(x => x.id === id)?.namn || id, K = (b.kurva || []).filter(x => ok(x.forutsagt) && ok(x.utfall));
+  const under = K.length && K.every(x => x.utfall < x.forutsagt), o = b.ordning || {};
+  const prov = ok(b.krav) || LL.length ? las('Så höll det i provet', `${ok(b.krav) ? `<p>Räkningen låstes först och prövades sedan på åtta börser som inte användes när den togs fram. <b>${nf(b.klarade, 0)} av ${nf(b.krav, 0)} krav höll.</b></p>` : ''}
+      ${LL.length ? `<table class="f-tab num"><thead><tr><th>Lista</th><th>Räknat</th><th>Blev</th><th>Inom spannet</th></tr></thead><tbody>${LL.map(x => `<tr><td>${esc(namn(x.lista))}</td><td>${pctTal(x.vantat, 0)}</td><td>${pctTal(x.utfall, 0)}</td><td>${nf(x.i_spannet, 0)}&nbsp;%</td></tr>`).join('')}</tbody></table>
+        <p class="liten">Snitt per köp fram till säljdagen. Målet var att åtta av tio skulle hamna inom spannet.${ok(o.t) ? ` Att aktier med högre siffra gick bättre håller statistiskt (t-värde ${nf(o.t, 1)}), men skillnaden är liten.` : ''}</p>` : ''}
+      ${K.length >= 3 ? `<p style="margin-bottom:0"><b>Stämmer chansen till förlust?</b></p>${kalibrering(b, { aria: 'Räknad mot verklig andel som slutade med förlust', x: 'Räknat, % som slutar med förlust',
+        text: `Lodrätt: hur många som verkligen slutade med förlust. ${under ? 'Prickarna ligger under den streckade linjen, så det blev färre förluster än vi räknade med.' : 'Prickarna ligger nära den streckade linjen.'}` })}` : ''}`,
+    { sv: ok(b.krav) ? `${nf(b.klarade, 0)} av ${nf(b.krav, 0)} krav` : '' }) : '';
+  return `<div class="sek" id="rek-vantad">${sekHuvud(i, V.rubrik || 'Förväntad avkastning')}
+    ${V.ingress ? `<p class="rek-intro">${esc(V.ingress)}</p>` : ''}
+    <div class="grupp">${(V.punkter || []).map(([r, t]) => las(esc(r), `<p>${esc(t)}</p>`)).join('')}${prov}</div></div>`;
+}
+/* Bladets kort för räknad avkastning: siffran stort, spannet som stapel med noll markerad och chansen till förlust bredvid. Aldrig siffran ensam. */
+function rekVantad(a) {
+  const v = a.vantad; if (!v || ![v.snitt, v.lag, v.hog].every(ok)) return '';
+  const agd = v.lage === 'agd' || v.lage === 'forlangd', nu = agd && ok(v.hittills) ? v.hittills : null;
+  const lo = Math.min(v.lag, 0, nu ?? 0), hi = Math.max(v.hog, 0, nu ?? 0), pad = (hi - lo) * .03;
+  const X = x => (x - lo + pad) / (hi - lo + 2 * pad) * 100, x0 = X(0);
+  const fl = Math.max(0, Math.min(10, v.forlust_av_tio || 0)), d = v.delar || {}, t = v.av_10000 || {};
+  const D = [['Börsen i stort', d.borsen], ['Listans mönster', d.listan], ['Bolagets siffror', d.bolag], ['Kursens styrka', d.styrka]].filter(([, x]) => ok(x)), R = delarTiondel(D.map(([, x]) => x));
+  const pos = X(v.snitt), etik = pos < 14 ? ' v' : pos > 86 ? ' h' : '';
+  return `<div class="kort rek-vantad">
+    <div class="rv-top"><small>${agd ? 'Räknat vid köpet' : 'Räknat snitt'}, på ${esc(v.tid || '')}</small><b class="num">${esc(v.visa)}</b>
+      ${nu !== null ? `<span>Hittills <b class="num ${klass(nu)}">${esc(v.hittills_visa || pct(nu, 0))}</b></span>` : ok(v.rang) && ok(v.av) && v.av > 1 ? `<span>Plats ${nf(v.rang, 0)} av ${nf(v.av, 0)} på listan</span>` : ''}</div>
+    <div class="rv-stapel" role="img" aria-label="Åtta av tio hamnar mellan ${esc(pct(v.lag, 0))} och ${esc(pct(v.hog, 0))}. Räknat snitt ${esc(v.visa)}.${nu !== null ? ` Hittills ${esc(pct(nu, 0))}.` : ''}">
+      <i class="rv-neg" style="left:${X(v.lag).toFixed(1)}%;width:${(x0 - X(v.lag)).toFixed(1)}%"></i><i class="rv-pos" style="left:${x0.toFixed(1)}%;width:${(X(v.hog) - x0).toFixed(1)}%"></i>
+      <span class="rv-noll" style="left:${x0.toFixed(1)}%"><em>0</em></span>
+      <span class="rv-snitt${etik}" style="left:${pos.toFixed(1)}%"><em>snitt</em></span>
+      ${nu !== null ? `<span class="rv-nu" style="left:${X(nu).toFixed(1)}%"></span>` : ''}</div>
+    <div class="rv-tal"><span><small>Går det dåligt</small><b class="num">${pct(v.lag, 0)}</b></span><span><small>8 av 10 hamnar här</small></span><span><small>Går det bra</small><b class="num">${pct(v.hog, 0)}</b></span></div>
+    <p class="rv-forlust"><span class="rv-prickar" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i < fl ? 'f' : ''}"></i>`).join('')}</span><span>Ungefär <b>${TIOORD[fl]} av tio</b> slutar med förlust. Köp därför flera.</span></p>
+    ${las('Så räknade vi', `<p>${esc(v.text || '')}</p>
+      <dl class="rader" style="margin:0;padding:0">
+        ${D.map(([n], i) => `<div><dt>${n}</dt><dd class="num">${pct(R.delar[i], 1)}</dd></div>`).join('')}
+        <div class="rv-summa"><dt>Räknat snitt</dt><dd class="num">${pct(R.summa, 1)}</dd></div></dl>
+      <p class="liten">Utdelning ingår. Avgifter är inte avdragna. Ett räknat snitt, inget mål och inget löfte.</p>`)}
+    ${ok(t.median) ? las('Om du köper för 10 000 kr', `<dl class="rader" style="margin:0;padding:0">
+        <div><dt>Går det dåligt</dt><dd class="num">${kr(t.lag)}</dd></div><div><dt>Mitten</dt><dd class="num">${kr(t.median)}</dd></div>
+        <div><dt>Räknat snitt</dt><dd class="num">${kr(t.snitt)}</dd></div><div><dt>Går det bra</dt><dd class="num">${kr(t.hog)}</dd></div></dl>
+      <p class="liten">Värdet på säljdagen, ${esc(v.tid || '')} efter köpet. Åtta av tio hamnar mellan det dåliga och det bra utfallet. Mitten är lägre än snittet eftersom några få stora vinster drar upp snittet.</p>`) : ''}
+  </div>`;
 }
 const HANDLACHIP = { 'Köp nu': REKTRIG.kop, 'Lägg köporder': REKTRIG.nara, 'Vänta': REKTRIG.vanta };   // samma chip som i listorna
 function rekHandla(H, i) {
@@ -476,6 +532,11 @@ function rekHandla(H, i) {
     { sv: ok(b.krav) ? `${nf(b.klarade, 0)} av ${nf(b.krav, 0)} krav` : '' }) : '';
   return `<div class="sek" id="rek-handla">${sekHuvud(i, H.rubrik || 'Så handlar du')}
     <div class="grupp rek-punkter">${(H.punkter || []).map(([r, t]) => las(HANDLACHIP[r] ? `<span class="chip c-${HANDLACHIP[r][0]}">${esc(HANDLACHIP[r][1])}</span>` : esc(r), `<p>${esc(t)}</p>`, { rad: true })).join('')}${prov}</div></div>`;
+}
+function rekVfacit(u) {
+  if (!u) return '';
+  return `<p><b>Räknad avkastning.</b> ${u.matta ? `${nf(u.matta)} köp har nått säljdagen. Vi räknade i snitt med ${pct(u.vantat, 0)} och det blev ${pct(u.utfall, 0)}. ${nf(Math.round(u.i_spannet * 10))} av tio hamnade inom spannet, målet är åtta.`
+    : 'Rättas mot utfallet när de första köpen når sin säljdag.'}</p>`;
 }
 function rekAvsnitt(L, i) {
   const f = L.uppfoljning || {}, fc = f.facit || {}, paus = fc.status === 'under_plan';
@@ -490,7 +551,9 @@ function rekAvsnitt(L, i) {
       ${las('Om listan', `<p><b>Domen.</b> ${esc(L.dom || '')}</p><p><b>Chansen.</b> ${esc(L.chans_text || '')}</p>
         ${(L.gor || []).length ? `<p style="margin-bottom:4px"><b>Så gör du</b></p><ul class="rek-gor">${L.gor.map(g => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}`)}</div>
     ${paus ? `<div class="info varning"><b>Listan har pausat sig själv.</b> ${esc(facit)}</div>` : ''}`;
-  h += (L.kop || []).length ? `<h3 class="rek-h">Att köpa <span>${nf(L.kop.length)} st · ${rekDag(L.uppdaterad)}</span></h3><ul class="lista rek-lista">${L.kop.map(a => rekRad(L, a)).join('')}</ul>`
+  const V = (L.kop || []).map(a => a.vantad).filter(v => v?.visa && ok(v.forlust_av_tio)), fl = V.map(v => v.forlust_av_tio);
+  const vlegend = V.length ? `<p class="liten rek-vlegend">Siffran till höger är ett räknat snitt på ${esc(V[0].tid)}, inget löfte. ${Math.min(...fl) === Math.max(...fl) ? `Ungefär ${TIOORD[fl[0]]}` : `${stor(TIOORD[Math.min(...fl)])} till ${TIOORD[Math.max(...fl)]}`} av tio slutar ändå med förlust, så köp flera.</p>` : '';
+  h += (L.kop || []).length ? `<h3 class="rek-h">Att köpa <span>${nf(L.kop.length)} st · ${rekDag(L.uppdaterad)}</span></h3>${vlegend}<ul class="lista rek-lista">${L.kop.map(a => rekRad(L, a)).join('')}</ul>`
     : `<div class="kort tomt"><b>Inga köp just nu</b>${paus ? 'Listan är pausad.' : 'Regeln pekar inte ut någon ny aktie i dag.'}</div>`;
   if ((L.hall || []).length) h += `<h3 class="rek-h">Behåll <span>köpta tidigare, ${nf(L.hall.length)} st</span></h3><ul class="lista rek-lista">${L.hall.map(a => rekRad(L, a)).join('')}</ul>`;
   if ((L.klara || []).length) h += `<h3 class="rek-h">Klara <span>${nf(L.klara.length)} st</span></h3><ul class="lista rek-lista">${L.klara.map(a => rekRad(L, a)).join('')}</ul>`;
@@ -500,7 +563,7 @@ function rekAvsnitt(L, i) {
     ${L.bevis ? las('Så gick det i provet', `${bevisGraf(L.bevis)}
       ${(L.bevis.rader || []).length ? `<table class="f-tab num"><thead><tr>${(L.bevis.kolumner || []).map(k => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${L.bevis.rader.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}
       <p class="liten">${esc(L.bevis.enhet || '')}${ok(L.bevis.storsta_fall) ? ` Största fall: ${pctTal(L.bevis.storsta_fall)}.` : ''}</p>`) : ''}
-    ${las('Uppföljning sedan start', `<p>${nf(f.antal || 0)} rekommendationer, ${nf(f.klara || 0)} klara${ok(f.avk) ? `, i snitt ${pct(f.avk, 1)} mot börsens ${pct(f.snitt, 1)}, ${nf(f.battre || 0)} bättre än snittet` : ''}. ${esc(facit)}</p>`, { sv: f.antal ? `${nf(f.antal)} st` : 'ny' })}
+    ${las('Uppföljning sedan start', `<p>${nf(f.antal || 0)} rekommendationer, ${nf(f.klara || 0)} klara${ok(f.avk) ? `, i snitt ${pct(f.avk, 1)} mot börsens ${pct(f.snitt, 1)}, ${nf(f.battre || 0)} bättre än snittet` : ''}. ${esc(facit)}</p>${rekVfacit(f.vantad)}`, { sv: f.antal ? `${nf(f.antal)} st` : 'ny' })}
   </div></div>`;
   return h;
 }
@@ -512,6 +575,7 @@ function renderRek() {
     <div class="rek-over">${L.map(x => `<button class="kort" data-till="rek-${esc(x.id)}">${rekStampel(x.stampel)}<b>${esc(x.namn)}</b><small>${esc(x.horisont || '')}</small><span class="num">${nf((x.kop || []).length)} att köpa${(x.hall || []).length ? ` · ${nf(x.hall.length)} behåll` : ''}</span></button>`).join('')}</div>
     <div class="grupp">
       ${R.handla ? `<button class="rad-lank" data-till="rek-handla"><span>${esc(R.handla.rubrik || 'Så handlar du')}</span><i aria-hidden="true"></i></button>` : ''}
+      ${R.vantad ? `<button class="rad-lank" data-till="rek-vantad"><span>${esc(R.vantad.rubrik || 'Förväntad avkastning')}</span><i aria-hidden="true"></i></button>` : ''}
       ${(R.laget || []).length ? las('Marknaden i dag', `<div class="arkiv-tal rek-laget">${R.laget.map(x => `<span><small>${esc(x.omrade)}</small><b class="num">${pct(x.over200, 0, false)}</b><small>över sitt 200-dagarssnitt · ${pct(x.man1, 0)} på en månad · ${pct(x.ar1, 0)} på ett år</small></span>`).join('')}</div>`,
         {}) : ''}
     </div>
@@ -519,6 +583,7 @@ function renderRek() {
   L.forEach((x, i) => { h += rekAvsnitt(x, i + 1); });
   let n = L.length + 1;
   if (R.handla) h += rekHandla(R.handla, n++);
+  if (R.vantad) h += rekVantadAvsnitt(R.vantad, L, n++);
   h += `<div class="sek">${sekHuvud(n++, 'Så granskar vi')}<div class="grupp">
     ${las('Stegen', `<ol class="f-steg">${(A.steg || []).map(([r, t]) => `<li><b>${esc(r)}.</b> ${esc(t)}</li>`).join('')}</ol>`, { sv: `${nf((A.steg || []).length)} steg` })}
     ${(A.tumregler || []).length ? las('Tumregler', `<ul class="rek-gor">${A.tumregler.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`) : ''}
@@ -567,7 +632,6 @@ function rekRutor(a) {
   if (sk && ok(sk.poang)) rutor.push(`<div><small>Säkerhet</small><b class="num">${nf(sk.poang, 0)}</b><i class="msak"><b style="width:${Math.max(4, Math.min(100, sk.poang)).toFixed(0)}%;background:var(--${REKSAK[sk.klass] || 'behall'})"></b></i><span>${esc(sk.klass || '')}</span></div>`);
   if (ok(r.niva)) rutor.push(`<div><small>Risk</small><b class="num">${nf(r.niva, 0)}<em> av 5</em></b><span class="risk-prickar" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= r.niva ? 'p' : ''}"></i>`).join('')}</span></div>`);
   if (inn?.till_datum) rutor.push(`<div><small>${rekAgd(a) ? 'Nästa beslut' : 'Äg till'}</small><b>${rekDag(inn.till_datum)}</b><span>${esc(inn.till_datum.slice(0, 4))}</span></div>`);
-  // plats för fler nyckeltal (t.ex. förväntad avkastning) när motorn skickar dem
   return rutor.length ? `<div class="rek-rutor">${rutor.join('')}</div>` : '';
 }
 function rekPlan(a) {
@@ -604,6 +668,7 @@ function oppnaRek(lid, s) {
     <div class="ark-kurs"><span class="chip c-${c}">${esc(t)}</span><span class="num stor-kurs">${esc(kurs(a.kurs))}</span><span class="num ${klass(a.dag)}">${pil(a.dag)}${pct(a.dag, 1)}</span></div>
     ${sparkKurva(a.kurva, 340, 56).replace('<svg ', '<svg class="ark-spark" ')}
     ${a.trigger || a.salj ? rekBeslut(a, c) : `<p class="liten">${esc(a.rad || '')}${a.styrka_text ? ` · ${esc(a.styrka_text)}` : ''}</p>`}
+    ${rekVantad(a)}
     ${rekRutor(a)}
     ${rekAgd(a) ? '' : rekZon(a)}
     ${rekPlan(a)}

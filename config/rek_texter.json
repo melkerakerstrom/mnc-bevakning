@@ -72,6 +72,32 @@
    ]
   ]
  },
+ "vantad": {
+  "rubrik": "Förväntad avkastning",
+  "ingress": "Så mycket brukar en aktie med de här siffrorna ge till första säljdagen. Det är ett räknat snitt, inget löfte.",
+  "punkter": [
+   [
+    "Snittet",
+    "Börsens vanliga uppgång, plus listans försprång, plus aktiens styrka och bolagets siffror. Utdelning ingår, avgifter är inte avdragna."
+   ],
+   [
+    "Spannet",
+    "Åtta av tio aktier hamnar mellan de två siffrorna. På åtta nya börser stämde det för 79 till 84 %."
+   ],
+   [
+    "Skillnaden mellan aktierna",
+    "Den är liten men går att mäta. Halvan med högst siffra gick 2,3 till 3,6 % bättre än den andra halvan på samma lista."
+   ],
+   [
+    "Chans till förlust",
+    "Även en bra aktie går ofta back. Därför ska du köpa flera."
+   ],
+   [
+    "Försiktigt räknat",
+    "I provet gick den långsiktiga listan 19 % på ett år, men vi räknar med 12 %. Åren var ovanligt bra, och bolag som har försvunnit från börsen saknas i siffrorna."
+   ]
+  ]
+ },
  "teman": {
   "rubrik": "Samhällets teman just nu",
   "text": "Så har börshandlade fonder för varje tema gått på sex månader. Sambandet med vad som händer sedan var svagt i provet, och stort intresse på Wikipedia hjälpte inte alls. Temat styr därför inga köp."

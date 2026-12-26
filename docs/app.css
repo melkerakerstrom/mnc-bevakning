@@ -582,3 +582,34 @@ details.utf>summary:active,details.mer>summary:active,.f-det>summary:active{back
 .nivalista button[aria-pressed=true]{border-color:var(--ink)}
 .niva-val button{border:2px solid transparent}
 .niva-val button[aria-pressed=true]{border-color:var(--ink)}
+
+/* ---------- räknad avkastning (Granskaren 1.3): siffran, spannet med noll och chansen till förlust ---------- */
+.rek-vlegend{margin:-2px 2px 8px;line-height:1.4}
+.kort.rek-vantad{padding:0;margin:12px 0;overflow:hidden}
+.rv-top{padding:14px 16px 0;display:grid;gap:1px}
+.rv-top small{font-size:13.5px;color:var(--muted)}
+.rv-top>b{font-family:var(--serif);font-size:42px;line-height:1.05;font-weight:600;letter-spacing:-.01em}
+.rv-top span{font-size:14.5px;color:var(--muted)}
+.rv-top span b{font-size:15px}
+.rv-stapel{position:relative;height:12px;margin:34px 22px 24px;border-radius:6px;background:var(--surface-2)}
+.rv-stapel>i{position:absolute;top:0;bottom:0}
+.rv-neg{background:color-mix(in srgb,var(--neg) 32%,var(--surface));border-radius:6px 0 0 6px}
+.rv-pos{background:color-mix(in srgb,var(--pos) 38%,var(--surface));border-radius:0 6px 6px 0}
+.rv-noll{position:absolute;top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:var(--ink);border-radius:1px}
+.rv-noll em{position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);font-style:normal;font-size:12px;color:var(--muted)}
+.rv-snitt{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--ink);border:2.5px solid var(--surface)}
+.rv-snitt em{position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);font-style:normal;font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap}
+.rv-snitt.v em{left:-4px;transform:none}.rv-snitt.h em{left:auto;right:-4px;transform:none}
+.rv-nu{position:absolute;top:-6px;bottom:-6px;width:3px;margin-left:-1.5px;background:var(--accent-text);border-radius:2px}
+.rv-tal{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;padding:0 16px;align-items:start}
+.rv-tal span{display:grid;gap:1px}
+.rv-tal span:nth-child(2){text-align:center;padding-top:1px}
+.rv-tal span:nth-child(3){text-align:right}
+.rv-tal small{font-size:12.5px;color:var(--muted)}
+.rv-tal b{font-size:16px}
+.rv-forlust{display:flex;gap:12px;align-items:center;margin:14px 16px;font-size:15.5px;line-height:1.35}
+.rv-prickar{display:grid;grid-template-columns:repeat(5,10px);gap:4px;flex:none}
+.rv-prickar i{width:10px;height:10px;border-radius:50%;background:var(--surface-2);box-shadow:inset 0 0 0 1.5px var(--rule)}
+.rv-prickar i.f{background:var(--neg);box-shadow:none}
+.rek-vantad dl.rader .rv-summa{border-top:1.5px solid var(--ink)}
+.rek-vantad dl.rader .rv-summa dt,.rek-vantad dl.rader .rv-summa dd{font-weight:700}
