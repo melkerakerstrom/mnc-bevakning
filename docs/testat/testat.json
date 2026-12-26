@@ -1,0 +1,26 @@
+{
+ "rapporter": [
+  {
+   "id": "tvillingar",
+   "namn": "Tvillingaktier i Stockholm",
+   "typ": "Parhandel",
+   "testad": "2026-12-26",
+   "utfall": "Höll inte",
+   "kurser_till": "2026-12-23",
+   "sammanfattning": "Köp den av två liknande aktier som halkat efter och blanka den som dragit ifrån. Regeln tjänade pengar 2001–2014 men inte i det låsta testet 2015–2026; alla sju förregistrerade krav föll. Används inte.",
+   "nyckeltal": [
+    {
+     "etikett": "2001–2014",
+     "varde": "+1,60 %",
+     "under": "per affär efter kostnad, 699 affärer"
+    },
+    {
+     "etikett": "2015–2026 (låst test)",
+     "varde": "−0,39 %",
+     "under": "per affär efter kostnad, 424 affärer"
+    }
+   ],
+   "url": "testat/tvillingar/"
+  }
+ ]
+}

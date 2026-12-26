@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Tvillingtestet Stockholm</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap">
+<style>
+:root{color-scheme:light;--bg:#F4EFE6;--surface:#FFFDF8;--surface-2:#EFE9DD;--ink:#0F1B2D;--muted:#4F5B6B;--rule:#D8CFBE;--strong:#0F1B2D;--accent:#3BA9F5;--link:#1964AB;--brass:#A8823F;--brass-text:#7C5F2A;--pos:#186E46;--neg:#B23B32;--fore:#2A7FD4;--efter:#C2553A;--grid:#E6DFD1;--axis:#B9AE99;--skugga:0 1px 2px #0f1b2d14,0 4px 12px #0f1b2d0f;--serif:"Newsreader",Georgia,"Times New Roman",serif;--sans:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0A111D;--surface:#111B2B;--surface-2:#17233A;--ink:#EEF3F9;--muted:#A4B0C2;--rule:#26344C;--strong:#EEF3F9;--link:#6CBFF8;--brass:#C9A96E;--brass-text:#D2B47C;--pos:#4CC38A;--neg:#F07A6E;--fore:#4C9BEA;--efter:#E0714F;--grid:#1E2B40;--axis:#34445E;--skugga:0 1px 2px #0006,0 4px 12px #0004}:root:not([data-theme=light]) .lj{display:none}:root:not([data-theme=light]) .mk{display:block}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0A111D;--surface:#111B2B;--surface-2:#17233A;--ink:#EEF3F9;--muted:#A4B0C2;--rule:#26344C;--strong:#EEF3F9;--link:#6CBFF8;--brass:#C9A96E;--brass-text:#D2B47C;--pos:#4CC38A;--neg:#F07A6E;--fore:#4C9BEA;--efter:#E0714F;--grid:#1E2B40;--axis:#34445E;--skugga:0 1px 2px #0006,0 4px 12px #0004}
+.mk{display:none}:root[data-theme=dark] .lj{display:none}:root[data-theme=dark] .mk{display:block}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:clip}
+.till{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;font-size:15px;color:var(--muted)}.till a{color:var(--link);text-decoration:none;font-weight:600;min-height:44px;display:inline-flex;align-items:center}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main,.topp,.till,footer{max-width:1200px;margin-inline:auto;padding-inline:clamp(16px,4vw,40px)}
+main{display:flex;flex-direction:column;gap:clamp(48px,6vw,76px);padding-block:clamp(24px,4vw,44px) 56px}
+.topp{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:18px;border-bottom:3px double var(--strong);flex-wrap:wrap}
+.topp img{height:38px;width:auto}.topp span{font-size:14px;color:var(--muted)}
+h1{margin:0;font:500 clamp(34px,5vw,54px)/1.06 var(--serif);letter-spacing:-.012em;max-width:20ch;text-wrap:balance}
+h2{margin:0;padding-bottom:12px;border-bottom:3px double var(--strong);font:500 clamp(25px,3vw,31px)/1.2 var(--serif);display:flex;gap:14px;align-items:baseline}
+h2 i{font-weight:400;color:var(--brass-text)}
+h3{margin:0;font:600 20px/1.35 var(--serif)}
+p{margin:0;max-width:70ch}p b,li b,td b{font-weight:600;font-variant-numeric:tabular-nums}
+.ing{font-size:18px;line-height:1.6;max-width:64ch}
+section{display:flex;flex-direction:column;gap:22px}
+.kort{background:var(--surface);border:1px solid var(--rule);border-radius:8px;box-shadow:var(--skugga);padding:clamp(16px,2.2vw,26px);display:flex;flex-direction:column;gap:14px}
+.not{font-size:13.5px;line-height:1.5;color:var(--muted);max-width:86ch}
+.hero{display:grid;gap:26px}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}
+.par{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:22px;align-items:start}
+.siff{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--rule)}
+.siff div{padding:14px 18px 0;border-left:1px solid var(--rule)}.siff div:first-child{border-left:0;padding-left:0}
+.siff strong{display:block;font:500 clamp(27px,3.6vw,42px)/1.1 var(--serif);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.siff span{font-size:14px;line-height:1.4;color:var(--muted);display:block;margin-top:4px}
+.upp{color:var(--pos)}.ner{color:var(--neg)}
+.leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--muted)}.leg span{display:inline-flex;align-items:center;gap:7px}.leg i{width:16px;height:3px;border-radius:2px;background:var(--c)}
+svg{display:block;width:100%;overflow:visible;font-family:var(--sans)}
+svg text{fill:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}svg .st{fill:var(--ink);font-weight:600;font-size:13px}
+.dia{position:relative}
+.tips{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.45;padding:7px 10px;border-radius:6px;max-width:230px;opacity:0;top:0;left:0;z-index:3;font-variant-numeric:tabular-nums;white-space:pre-line}
+.regl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;font-size:15px}
+input[type=range]{accent-color:var(--link);width:100%;height:44px;margin:0}
+output{font-weight:600;font-variant-numeric:tabular-nums;min-width:5.2ch;text-align:right}
+.val{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+select,button,input[type=search]{font:500 16px/1.2 var(--sans);min-height:44px;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:0 14px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.krav{list-style:none;margin:0;padding:0;display:grid}
+.krav li{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 74px;gap:6px 18px;padding:13px 0;border-top:1px solid var(--rule);align-items:baseline}
+.krav li:first-child{border-top:0}.krav em{font-style:normal;font-weight:600;color:var(--neg);text-align:right}.krav em::before{content:"✕ "}
+.scroll{overflow:auto}.lista{max-height:520px;border:1px solid var(--rule);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14.5px;font-variant-numeric:tabular-nums}
+th{font-weight:600;color:var(--muted);font-size:13.5px;text-align:right;padding:10px 12px;border-bottom:1px solid var(--strong);white-space:nowrap}
+.lista th{position:sticky;top:0;background:var(--surface);z-index:1}
+th button{all:unset;cursor:pointer;min-height:24px}th button:focus-visible{outline:2px solid var(--link)}
+td{text-align:right;padding:9px 12px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}td:first-child{white-space:normal}
+.grp th{text-align:left;color:var(--ink);padding-top:20px;border-bottom-color:var(--rule);white-space:normal}tbody:first-of-type .grp th{padding-top:14px}
+@media(max-width:560px){#t-borser,#t-borser th{font-size:12.5px;letter-spacing:-.01em}#t-borser th,#t-borser td{padding-inline:3px}#t-borser th:first-child,#t-borser td:first-child{padding-left:0}#t-borser tr>:last-child:not(:first-child){display:none}#t-borser{table-layout:auto}}
+.lista tbody tr{cursor:pointer}.lista tbody tr:hover{background:var(--surface-2)}.lista tr[aria-selected=true]{background:var(--surface-2);box-shadow:inset 3px 0 0 var(--accent)}
+.lista td button{all:unset;cursor:pointer;font-weight:600}.lista td small{display:block;color:var(--muted);font-size:13px}
+.sum td{border-top:3px double var(--strong);font-weight:600}
+.dom{background:var(--ink);color:var(--bg);border-radius:8px;padding:clamp(20px,3vw,34px);display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:26px;align-items:center}
+.dom h3{font-size:25px;font-weight:500}.dom ul{margin:12px 0 0;padding-left:20px;max-width:68ch}.dom li{margin-top:7px}
+.dom .sig{width:150px;height:auto}.dom .lj{display:none}.dom .mk{display:block}
+:root[data-theme=dark] .dom .lj{display:block}:root[data-theme=dark] .dom .mk{display:none}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .dom .lj{display:block}:root:not([data-theme=light]) .dom .mk{display:none}}
+.valj{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) 150px;gap:14px;align-items:end}
+.falt{position:relative;display:grid;gap:6px}.falt label{font-weight:600;font-size:15px}.falt input{font:500 16px/1.2 var(--sans);width:100%;min-height:48px;color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:0 14px;font-variant-numeric:tabular-nums}
+.falt .k-fore{border-left:5px solid var(--fore)}.falt .k-efter{border-left:5px solid var(--efter)}.valj button{min-height:48px}
+.falt.rad{grid-template-columns:1fr 92px;align-items:center}.falt.rad label{font-weight:500}
+.forslag{position:absolute;top:100%;left:0;right:0;z-index:5;margin:4px 0 0;padding:4px;list-style:none;max-height:290px;overflow:auto;background:var(--surface);border:1px solid var(--axis);border-radius:8px;box-shadow:0 8px 24px #0003}
+.forslag li{padding:11px 10px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}.forslag li small{color:var(--muted);font-size:13px;white-space:nowrap}.forslag li[aria-selected=true]{background:var(--surface-2)}
+.lage{font:500 clamp(20px,2.4vw,26px)/1.3 var(--serif);max-width:46ch}
+.obs{margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:15px}.obs li{padding-left:20px;position:relative}.obs li::before{content:"!";position:absolute;left:4px;font-weight:700;color:var(--neg)}.obs:empty{display:none}
+.varning{max-width:none;background:var(--surface-2);border-radius:8px;padding:14px 18px}
+.utfall td:last-child{font-weight:600}@media(max-width:560px){#t-hist .dolj{display:none}#t-hist td,#t-hist th,#t-kost td,#t-kost th{padding-inline:4px}#t-kost th{white-space:normal;vertical-align:bottom}.sum td{font-size:14px}}.sum td{font-size:16px}
+.ord{margin:0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}.ord dt{font-weight:600}.ord dd{margin:0 0 10px;font-size:15px;line-height:1.5;max-width:60ch}
+@media(max-width:820px){.valj{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.valj .falt:not(.smal){grid-column:1/-1}.valj button{order:3}.valj .smal{order:4}}
+details{border-top:1px solid var(--rule);padding-block:12px}summary{cursor:pointer;font:600 18px/1.4 var(--serif);min-height:32px}details ul{padding-left:20px;margin:10px 0 0;max-width:80ch}details li{margin-top:6px}
+footer{padding-block:20px 40px;border-top:1px solid var(--rule);display:flex;gap:16px;align-items:center;font-size:13.5px;color:var(--muted)}footer img{width:30px}
+.band{height:18px;width:100%;object-fit:cover;object-position:left;opacity:.26;display:block}
+@media(max-width:820px){.duo,.par{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.siff{grid-template-columns:minmax(0,1fr)}.siff div{border-left:0;padding:10px 0;border-bottom:1px solid var(--rule)}.krav li{grid-template-columns:minmax(0,1fr) 70px}.krav li span:nth-child(2){grid-column:1}.krav em{grid-column:2;grid-row:1}.dom{grid-template-columns:minmax(0,1fr)}.dom .sig{width:100px}.regl{grid-template-columns:minmax(0,1fr) auto}.regl label{grid-column:1/-1}table{font-size:13px}th,td{padding-inline:8px}.lista .dolj{display:none}}
+</style>
+</head>
+<body>
+<div id="mnc-arkiv" role="note" style="position:sticky;top:0;z-index:50;background:#0F1B2D;color:#FFFFFF;font:600 13px/1.4 Inter,system-ui,-apple-system,sans-serif;padding:8px 14px;text-align:center;letter-spacing:.01em">Testad strategi som inte höll · ger inga köpsignaler · kurser till och med 23 december 2026</div>
+
+<nav class="till"><a href="../../index.html#mer">‹ Till appen</a><span>Testade strategier</span></nav>
+<header class="topp"><div><img class="lj" src="mnc-logga.svg" alt="M.N.C. Kapitalförvaltning AB"><img class="mk" src="mnc-logga-mork.svg" alt="M.N.C. Kapitalförvaltning AB"></div><span>Tvillingtestet. Kurser till och med <b data-v="meta.data_till" data-f="dag"></b></span></header>
+<main>
+<section class="hero" id="svar">
+ <h1>Tvillingaktierna slutade betala sig efter 2014</h1>
+ <p class="ing">Köp den tvilling som halkat efter, blanka den som dragit ifrån och vänta på att gapet stängs. På Stockholmsbörsen gav det <b data-v="ut.netto" data-f="pct"></b> per affär 2001–2014. Reglerna låstes där och kördes sedan på år de aldrig hade sett. Då blev det <b data-v="test.netto" data-f="pct"></b> per affär. Därför används den inte, och appen ger inga köpråd från den.</p>
+ <div class="kort">
+  <h3>Strategins resultat, 2001–2026</h3>
+  <div class="dia" id="d-kapital"></div>
+  <div class="regl"><label for="kost">Kostnad per affär</label><input type="range" id="kost" min="0" max="1.2" step="0.05" value="0.65"><output id="kost-ut" for="kost"></output></div>
+  <div class="siff" id="hero-siff"></div>
+  <p class="not">Per affär betyder procent av pengarna i ett ben: med 50 000 kr köpt och 50 000 kr blankat är 1 % lika med 500 kr. Kurvan summerar affärerna i en portfölj med tio platser, 10 % av kapitalet köpt och 10 % blankat per plats, utan ränta på resten. Snitten under kurvan gäller portföljens affärer med samma kostnad på alla, och skiljer därför lite från texten ovan. Dra i reglaget: inte ens gratis handel ger tillbaka det gamla resultatet.</p>
+ </div>
+</section>
+
+<section id="frihand">
+ <h2><i>I.</i>Välj två aktier själv</h2>
+ <p>Välj en aktie att köpa och en att blanka, vilka du vill av <span id="antal-aktier"></span> svenska aktier. Blanka betyder att du lånar en aktie, säljer den direkt och köper tillbaka den senare, så du tjänar när den faller. Gör du båda samtidigt tjänar du på att den köpta går bättre än den blankade, oavsett om börsen stiger eller faller.</p>
+ <div class="kort">
+  <div class="valj">
+   <div class="falt"><label for="f-kop">Köp</label><input id="f-kop" class="k-fore" role="combobox" aria-expanded="false" aria-controls="l-kop" aria-autocomplete="list" autocomplete="off" spellcheck="false"><ul class="forslag" id="l-kop" role="listbox" hidden></ul></div>
+   <button id="byt" type="button">Byt plats</button>
+   <div class="falt"><label for="f-bla">Blanka</label><input id="f-bla" class="k-efter" role="combobox" aria-expanded="false" aria-controls="l-bla" aria-autocomplete="list" autocomplete="off" spellcheck="false"><ul class="forslag" id="l-bla" role="listbox" hidden></ul></div>
+   <div class="falt smal"><label for="f-kr">Kronor per aktie</label><input id="f-kr" type="text" inputmode="numeric" value="50 000"></div>
+  </div>
+  <p id="lage" class="lage" aria-live="polite"></p>
+  <div class="siff" id="f-siff"></div>
+  <ul class="obs" id="f-obs"></ul>
+ </div>
+ <p class="varning"><b>Regeln förlorade pengar.</b> Köp den som halkat efter och blanka den som dragit ifrån gav i det låsta testet <b data-v="test.netto" data-f="pct"></b> per affär 2015–2026. Verktyget visar läget och vad det kostar. Det är inget köpråd.</p>
+ <div class="duo">
+  <div class="kort"><h3>Kurserna, 100 vid start</h3><div class="val" id="spann"><button data-ar="1">1 år</button><button data-ar="3" aria-pressed="true">3 år</button><button data-ar="5">5 år</button><button data-ar="12">Sedan 2015</button></div><div class="leg" id="par-leg"></div><div class="dia" id="d-par"></div></div>
+  <div class="kort"><h3>Gapet mellan dem</h3><p class="not">Så mycket mer har den blankade stigit än den köpta sedan start, i procent. Du tjänar när linjen faller. Bandet är normalläget de senaste 60 handelsdagarna.</p><div class="dia" id="d-gap"></div></div>
+ </div>
+ <div class="duo">
+  <div class="kort"><h3>Prova vad som händer</h3>
+   <div class="regl"><label for="r-kop" id="n-kop"></label><input type="range" id="r-kop" min="-20" max="20" step="0.5" value="3"><output id="u-kop" for="r-kop"></output></div>
+   <div class="regl"><label for="r-bla" id="n-bla"></label><input type="range" id="r-bla" min="-20" max="20" step="0.5" value="1"><output id="u-bla" for="r-bla"></output></div>
+   <table class="utfall"><tbody id="utfall"></tbody></table>
+   <p class="not" id="utfall-text"></p></div>
+  <div class="kort"><h3>Vad affären kostar</h3>
+   <div class="falt rad"><label for="f-dgr">Dagar du behåller den</label><input id="f-dgr" type="number" inputmode="numeric" min="1" max="365" value="20"></div>
+   <table id="t-kost"></table>
+   <p class="not" id="kost-text"></p></div>
+ </div>
+ <div class="kort"><h3 id="hist-namn"></h3><div class="dia" id="d-hist"></div><p class="not">En stapel är en affär enligt regeln: köp den som halkat efter och blanka den andra när gapet är 2 eller mer, stäng när det är under 1 eller efter 20 handelsdagar. Resultat efter kostnad, i procent av pengarna i en aktie. Starka staplar är affärer när börsen var orolig (VIX över 20), svaga är övriga.</p>
+  <table id="t-hist"></table>
+  <p>Provar du många par hittar du alltid något som har gått bra, men det säger inget om framtiden. Av <span data-v="arv.par"></span> par i samma bransch gav den bästa femtedelen <b data-v="arv.topp_fore" data-f="pct"></b> per affär 2015–2020. Samma par gav <b data-v="arv.topp_efter" data-f="pct"></b> 2021–2026, ungefär som alla andra (<span data-v="arv.alla_efter" data-f="pct"></span>).</p>
+ </div>
+ <div class="par">
+  <div class="kort"><h3><span id="antal-par"></span> par att börja från</h3>
+   <p class="not">Par i samma bransch som följer varandra tydligt just nu, även när hela börsens rörelser är borträknade. Tryck på ett så fylls det i ovanför. Snittet gäller 2015–2026 i alla lägen och är smickrande, eftersom paren är valda på hur de följs åt i dag.</p>
+   <div class="val"><select id="bransch" aria-label="Bransch"></select><input type="search" id="sok" placeholder="Sök aktie" aria-label="Sök aktie" style="flex:1 1 130px"></div>
+   <div class="scroll lista" tabindex="0" aria-label="Lista över aktiepar"><table><thead><tr><th><button data-s="a">Par</button></th><th><button data-s="c">Följs åt</button></th><th><button data-s="z">Gap nu</button></th><th class="dolj"><button data-s="netto">Snitt/affär</button></th></tr></thead><tbody id="parlista"></tbody></table></div>
+  </div>
+  <div class="kort"><h3>Orden på enkel svenska</h3>
+   <dl class="ord">
+    <dt>Blanka</dt><dd>Låna en aktie, sälj den direkt och köp tillbaka den senare. Faller den tjänar du, stiger den förlorar du. Förlusten har inget tak, eftersom en aktie kan stiga hur mycket som helst.</dd>
+    <dt>Följs åt</dt><dd>Hur lika aktierna rör sig dag för dag det senaste året. 1,00 är exakt lika och 0 är ingen koppling alls.</dd>
+    <dt>Gap</dt><dd>Hur långt aktierna glidit isär jämfört med sitt normala avstånd de senaste 60 handelsdagarna. 0 är normalt, 1 är en vanlig svängning och 2 är ovanligt. Regeln agerade vid 2.</dd>
+    <dt>Per affär</dt><dd>Vinst eller förlust i procent av pengarna i en av aktierna. Med 50 000 kr köpt och 50 000 kr blankat är 1 % lika med 500 kr.</dd>
+    <dt>Courtage</dt><dd>Mäklarens avgift. Du betalar fyra gånger: köpa och sälja i båda aktierna.</dd>
+    <dt>Spread</dt><dd>Skillnaden mellan köp- och säljkurs. Du köper lite för dyrt och säljer lite för billigt.</dd>
+    <dt>Aktielån</dt><dd>Avgiften för att låna aktien du blankar, varje dag tills du lämnat tillbaka den. Delas det ut pengar under tiden betalar du utdelningen.</dd>
+    <dt>VIX</dt><dd>Ett mått på hur orolig den amerikanska börsen är. Över 20 är oroligt. Senast var det <span id="vix-nu"></span>.</dd>
+   </dl></div>
+ </div>
+</section>
+
+<section id="krav">
+ <h2><i>II.</i>Sju krav låstes i förväg, alla sju föll</h2>
+ <p>Jag provade ungefär 190 varianter på åren 2001–2014. Med så många försök ser något alltid bra ut, så kraven skrevs ned och låstes innan 2015–2026 kördes.</p>
+ <div class="kort"><ol class="krav" id="kravlista"></ol></div>
+ <p>Att bara köpa den billiga tvillingen, utan blankning, föll också. 2001–2014 slog det marknaden med <b data-v="K.ut.over" data-f="pct"></b> per affär, 2015–2026 med <b data-v="K.test.over" data-f="pct"></b>.</p>
+</section>
+
+<section id="varfor">
+ <h2><i>III.</i>Gapen stängs inte längre</h2>
+ <div class="duo">
+  <div class="kort"><h3>Så mycket av gapet kom tillbaka, dag för dag efter signalen</h3><div class="dia" id="d-kurva"></div><p class="not">Genomsnittlig vinst före kostnad om man köpt och blankat vid signalens stängning. Signaler när VIX var över 20.</p></div>
+  <div class="kort"><h3>Snitt per affär och år, före kostnad</h3><div class="dia" id="d-ar"></div><p class="not">Streckad linje: testets kostnad, <span data-v="test.kostnad" data-f="p0"></span> per affär. År med färre än fem affärer visas inte.</p></div>
+ </div>
+ <p>Före 2015 hade den som handlade på signalen i snitt tjänat drygt 1,2 % redan efter fyra dagar. 2021–2026 ligger den kring noll eller minus hela vägen. En rimlig förklaring, som jag inte har bevisat, är att datorer numera stänger de små gapen direkt och att de gap som blir kvar har en verklig orsak.</p>
+ <p>2022 visar det tydligast. Räntechocken slog isär fastighetsbolagen och de som föll fortsatte falla: <b data-v="f22.n"></b> affärer i fastigheter gav i snitt <b data-v="f22.b" data-f="pct"></b> före kostnad. En enda affär i oljegruppen, IPCO mot Orrön Energy, förlorade <b data-v="orron" data-f="h0"></b>. Även utan Orrön och med Interactive Brokers verkliga avgifter blir 2015–2026 bara <b data-v="ibk" data-f="pct"></b> per affär.</p>
+</section>
+
+<section id="fler">
+ <h2><i>IV.</i>Ingen annan version höll</h2>
+ <div class="kort"><h3>144 varianter av samma idé, vinst per affär efter kostnad</h3><div class="dia" id="d-var"></div><p class="not">En prick är en variant: olika sätt att välja par, olika tidsfönster, olika gränser för gapet, med och utan krav på orolig börs. Pricken med ring är den låsta regeln. De tydligare prickarna är de <span data-v="fyra"></span> som gick med vinst i alla fyra perioderna.</p></div>
+ <div class="kort"><h3>Tre versioner på flera börser, vinst per affär efter kostnad</h3><div class="scroll"><table id="t-borser"></table></div>
+ <p class="not">Alla rader: signaler när VIX var över 20, utom version två som handlas i alla lägen. USA räknas med lägre kostnad, cirka 0,24 % per affär, eftersom handeln är billigare där. Tio europeiska börser: Helsingfors, Köpenhamn, Oslo, Tyskland, Frankrike, Nederländerna, Storbritannien, Italien, Spanien och Schweiz.</p></div>
+ <p>En familj stack ut. <b data-v="fyra"></b> av 144 varianter gick med vinst i alla fyra perioderna, och alla väljer par vars kurser legat närmast varandra och handlar bara när VIX är över 20. Därför skrev jag ned nya krav för familjens grundversion, version tre, och provade den på börser den aldrig hade sett. Den föll. Tio europeiska börser gav <b data-v="v3.eu_test.netto" data-f="pct"></b> per affär 2015–2026 och <b data-v="v3.eu_p1.netto" data-f="pct"></b> med en dags fördröjning. USA gav <b data-v="v3.us_test.netto" data-f="pct"></b>, men för osäkert för kravet och nästan inget efter 2021.</p>
+ <p>I Stockholm gav version tre <b data-v="v3.sthlm_test.netto" data-f="pct"></b> per affär 2015–2026, men den är vald just för att den gick bra de åren. Med omkring <span data-v="v3.affarer_per_ar"></span> affärer om året skulle det ta ungefär <span data-v="v3.ar_till_svar"></span> år av pappershandel för att veta om det är mer än tur.</p>
+ <p>Version två handlade bara par vars gap statistiskt brukar gå tillbaka. Den såg bra ut i Stockholm men gav <b data-v="t2" data-f="pct"></b> per affär på tio andra börser. En maskininlärd modell som tränades om varje år gav <b data-v="ml26" data-f="pct"></b> 2021–2026. Den låsta regeln klarade de lägre krav jag satt för USA, men knappt: portföljen gav <b data-v="usa.portf.avk" data-f="p1"></b> per år 2015–2026 och nästan inget efter 2021.</p>
+ <p>Coca-Cola och Pepsi, det klassiska exemplet, berättar samma historia: <b data-v="kopep.0.netto" data-f="pct"></b> per affär 2001–07 och <b data-v="kopep.3.netto" data-f="pct"></b> 2021–26.</p>
+</section>
+
+<section id="dom">
+ <div class="dom"><div><h3>Slutsats</h3><ul><li>Handla inte strategin för riktiga pengar, varken med eller utan blankning.</li><li>Appen ger inga köp- eller säljråd från den. Sidan finns här för den som vill se vad vi har testat.</li><li>Motvikt påverkas inte. Den bygger på amerikanska aktier och har egna tester.</li></ul></div><img class="sig lj" src="sigill.svg" alt="M.N.C. sigill"><img class="sig mk" src="sigill-mork.svg" alt="M.N.C. sigill"></div>
+</section>
+
+<section id="metod">
+ <h2><i>V.</i>Så gjordes testet</h2>
+ <div>
+ <details><summary>Den låsta regeln</summary><ul><li>Ett aktieslag per bolag, minst 10 miljoner kronor i omsättning per dag.</li><li>Första handelsdagen varje månad väljs de 20 par i samma bransch som följt varandra bäst i 250 dagar, sedan marknadens rörelse räknats bort. Högst tre par per aktie.</li><li>Signal när gapet är minst 2 standardavvikelser från sitt 60-dagarssnitt och VIX stängde över 20 dagen före.</li><li>Lika mycket pengar i båda benen. Stängs när gapet är under 1 standardavvikelse, senast efter 20 handelsdagar.</li><li>Handel i stängningsauktionen samma dag. En dags fördröjning testades separat.</li></ul></details>
+ <details><summary>Kostnader</summary><ul><li>Testets modell: 0,05 % courtage per köp eller sälj, halv spread som beror på omsättningen och 3 % blankningsränta per år. I snitt <b data-v="test.kostnad" data-f="p0"></b> per affär.</li><li>Verkliga avgifter hos Interactive Brokers i december 2026, 50 000 kr per ben: <b data-v="ib.kostn" data-f="bp0"></b> i snitt, <b data-v="iba.kostn" data-f="bp0"></b> om allt handlas i stängningsauktionen. Med dem blir 2015–2026 <b data-v="ib.snitt" data-f="bp"></b> respektive <b data-v="iba.snitt" data-f="bp"></b> per affär.</li></ul></details>
+ <details><summary>Frihandsvalet</summary><ul><li>Samma regel för in- och utgång som i testet, men utan krav på samma bransch, månadsval eller 10 miljoner kronor i omsättning. Aktier som omsätter under 1 miljon per dag är borttagna.</li><li>Historiken räknas i din webbläsare med testets kostnadsmodell. Kostnadstabellen använder dagens avgifter i stället.</li><li>Räkningen är jämförd med testmotorn på 346 par och 17 600 affärer utan avvikelser.</li><li>Kurserna slutar <span data-v="meta.data_till" data-f="dag"></span> och uppdateras inte av sig själva.</li></ul></details>
+ <details><summary>Svagheter i underlaget</summary><ul><li>Yahoo saknar de flesta avnoterade svenska bolag, till exempel Kindred, Swedish Match och Scania. Det brukar göra gamla resultat för bra, inte för dåliga.</li><li>Yahoos utdelningar i euro, dollar och franc räknas om med dagens valutakurs. Jag har rättat dem med historisk kurs, tillsammans med avknoppningar och felkurser: <span data-v="meta.felrattningar"></span> rättningar och markeringar i loggen.</li><li>Branschindelningen är min egen och gjordes före testet. En oberoende indelning gav samma resultat på 2001–2014.</li><li>Testet 2015–2026 är nu förbrukat. En ny svensk regel kan bara bevisas framåt i tiden.</li></ul></details>
+ </div>
+</section>
+</main>
+<footer><img class="lj" src="mnc-ikon.svg" alt=""><img class="mk" src="mnc-ikon-mork.svg" alt=""><span>M.N.C. Kapitalförvaltning AB. Källa: dagskurser från Yahoo Finance, egna beräkningar. Kostnader från Interactive Brokers prislista och lånefil, december 2026.</span></footer>
+<script src="las.js"></script>
+<script src="rakna.js"></script>
+<script src="sida.js"></script>
+</body>
+</html>

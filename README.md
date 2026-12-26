@@ -61,6 +61,11 @@ nivåer: sälj på stängningen om aktien stänger på eller under köpkurs − 
 Motvikt 1.0 (`motor/regler_app.py`: slumpad turordning, rörlighetskrav på nivå 1, 2, 4, 5, ingen storleksfaktor)
 gällde 17–27 dec 2026 och finns kvar för bokföringen av de dagarna.
 
+**Testade strategier:** längst ned under Inställningar finns ett nedtonat arkiv med strategier som testats men inte
+används (i dag tvillingaktier i Stockholm, som inte höll). Sidorna byggs i sina egna trådar och läggs in med
+`MNC_FAMILJEKOD=… python verktyg/bygg_testat.py`, som kopierar sidan till `docs/testat/<id>/`, märker den överst och
+krypterar dess datafiler med familjekoden (repot är publikt). `docs/testat/testat.json` listar dem med nyckeltal.
+
 **Datakontroll:** saknas en handelsdag i Yahoos dagsdata (hände 22 dec 2026) fylls den med dagsstaplar byggda av
 timdata. Går det inte bokförs dagen inte förrän datan finns, så att inget säljs på fel nivå.
 

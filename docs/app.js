@@ -582,7 +582,34 @@ function renderMer() {
     <div class="falt"><label for="finnhub">Realtidskurser (valfritt): Finnhub-nyckel</label>
       <input id="finnhub" type="password" autocomplete="off" value="${esc(LS.get('finnhub', ''))}" placeholder="Lämna tomt för kurser varannan minut"></div>
     ${PREVIEW ? '' : '<button class="knapp sek2 full" id="las-om">Lås appen (byt familjekod)</button>'}</div>`;
+  h += `<div class="sek arkiv-sek">${sekHuvud(4, 'Testade strategier', 'arkiv')}
+    <p class="liten">Strategier vi har prövat men inte använder. De ger inga köpsignaler. Här kan du se hur de testades och varför de inte togs med.</p>
+    <div id="testat">${testatHtml()}</div></div>`;
   $('#v-mer').innerHTML = h;
+  hamtaTestat();
+}
+
+/* ---------------------------------------------------------------- testade strategier (arkiv, docs/testat/) */
+async function hamtaTestat() {
+  if (S.testat !== undefined) return;
+  S.testat = null;
+  try {
+    if (window.MNC_TESTAT) S.testat = window.MNC_TESTAT;
+    else { const r = await fetch('testat/testat.json', { cache: 'no-cache' }); if (r.ok) S.testat = await r.json(); }
+  } catch { S.testat = undefined; }
+  const el = $('#testat'); if (el) el.innerHTML = testatHtml();
+}
+function testatHtml() {
+  const L = S.testat?.rapporter;
+  if (!L) return S.testat === null ? '<p class="liten">Hämtar arkivet…</p>' : '';
+  const dag = (x, o) => esc(datumText(x, o));
+  return `<ul class="lista arkiv">${L.map(r => `<li><a class="arkiv-rad" href="${PREVIEW ? '#mer' : esc(r.url)}" ${PREVIEW ? 'data-forhand="1"' : ''}>
+      <span class="arkiv-text"><span class="stampel">${esc(r.utfall)}</span>
+        <span class="n1">${esc(r.namn)}</span>
+        <span class="n2">${esc(r.typ)} · testad ${dag(r.testad, { day: 'numeric', month: 'short', year: 'numeric' })} · kurser t.o.m. ${dag(r.kurser_till, { day: 'numeric', month: 'short' })}</span>
+        <span class="arkiv-tal">${(r.nyckeltal || []).map(k => `<span><small>${esc(k.etikett)}</small><b class="num">${esc(k.varde)}</b><small>${esc(k.under || '')}</small></span>`).join('')}</span>
+        <span class="n3">${esc(r.sammanfattning)}</span>
+        <span class="las-mer">${PREVIEW ? 'Rapporten öppnas i den riktiga appen' : 'Läs rapporten ›'}</span></span></a></li>`).join('')}</ul>`;
 }
 
 /* Tillväxt för vald nivå mot S&P 500, 2000–2026 (logaritmisk skala), övriga nivåer som tunna grå linjer. */
