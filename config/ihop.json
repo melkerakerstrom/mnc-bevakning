@@ -1,0 +1,137 @@
+{
+ "skapad": "2026-12-27",
+ "version": "1.0",
+ "kalla": "strategi/ihop (FORREGISTRERING.md, TILLAGG1–2.md)",
+ "vikter": {
+  "motvikt": 0.5,
+  "raketer": 0.25,
+  "mellanniva": 0.25
+ },
+ "viktas_om": "en gång per år, första handelsdagen i januari",
+ "minsta_i_motvikt_kr": 100000,
+ "dom": "Två av fyra låsta krav höll. Rimligt val, inte bevisat.",
+ "risk_40_fall_tio_ar": {
+  "n1": {
+   "bara_motvikt": 0.8,
+   "halften_var": 1.1,
+   "bara_rekommendationer": 18.8
+  },
+  "n2": {
+   "bara_motvikt": 4.6,
+   "halften_var": 3.4,
+   "bara_rekommendationer": 18.8
+  },
+  "n3": {
+   "bara_motvikt": 34.4,
+   "halften_var": 8.6,
+   "bara_rekommendationer": 18.8
+  }
+ },
+ "slar_index_av_100": {
+  "ingen": {
+   "1": 49.5,
+   "3": 45.0,
+   "6": 46.3,
+   "12": 47.0,
+   "24": 49.1,
+   "36": 49.6,
+   "60": 52.5,
+   "120": 57.0
+  },
+  "halva": {
+   "1": 57.5,
+   "3": 58.2,
+   "6": 62.1,
+   "12": 68.4,
+   "24": 77.6,
+   "36": 82.8,
+   "60": 89.8,
+   "120": 96.7
+  },
+  "prov": {
+   "1": 64.2,
+   "3": 69.7,
+   "6": 76.8,
+   "12": 85.5,
+   "24": 93.4,
+   "36": 97.8,
+   "60": 99.6,
+   "120": 100.0
+  }
+ },
+ "kon_halva_fordelen": {
+  "1": {
+   "p5": -6.1,
+   "median": 1.9,
+   "p95": 7.8,
+   "ix_median": 1.3,
+   "fall_median": -2.8,
+   "fall_p5": -10.5,
+   "forlust": 30.3
+  },
+  "3": {
+   "p5": -9.1,
+   "median": 4.9,
+   "p95": 16.9,
+   "ix_median": 3.8,
+   "fall_median": -5.5,
+   "fall_p5": -16.5,
+   "forlust": 24.1
+  },
+  "6": {
+   "p5": -10.5,
+   "median": 9.1,
+   "p95": 28.5,
+   "ix_median": 6.8,
+   "fall_median": -8.5,
+   "fall_p5": -21.5,
+   "forlust": 20.5
+  },
+  "12": {
+   "p5": -12.6,
+   "median": 17.5,
+   "p95": 49.7,
+   "ix_median": 12.2,
+   "fall_median": -12.0,
+   "fall_p5": -31.4,
+   "forlust": 16.1
+  },
+  "24": {
+   "p5": -7.1,
+   "median": 37.4,
+   "p95": 95.5,
+   "ix_median": 24.1,
+   "fall_median": -16.1,
+   "fall_p5": -38.0,
+   "forlust": 8.2
+  },
+  "36": {
+   "p5": 2.4,
+   "median": 60.9,
+   "p95": 146.2,
+   "ix_median": 38.0,
+   "fall_median": -18.6,
+   "fall_p5": -38.6,
+   "forlust": 4.2
+  },
+  "60": {
+   "p5": 21.7,
+   "median": 119.3,
+   "p95": 272.2,
+   "ix_median": 66.2,
+   "fall_median": -22.9,
+   "fall_p5": -41.1,
+   "forlust": 1.6
+  },
+  "120": {
+   "p5": 104.4,
+   "median": 367.3,
+   "p95": 904.2,
+   "ix_median": 172.7,
+   "fall_median": -28.7,
+   "fall_p5": -44.9,
+   "forlust": 0.4
+  }
+ },
+ "forklaring": "Nycklarna är månader. kon = utveckling i procent från start, i kronor efter avgifter, för hälften var med Motvikt nivå 3."
+}

@@ -688,3 +688,29 @@ button.mal-knapp:active{transform:scale(.985)}
 .bors-tab{width:100%;font-size:13.5px;margin-top:6px}
 .bors-tab td small{display:block;color:var(--muted);font-size:12px;font-weight:400}
 .bors-tab td:first-child{text-align:left}
+/* drift: larm när något går fel */
+.drift{border-radius:16px;padding:14px 16px;margin:12px 0;line-height:1.45;background:var(--bevaka-bg)}
+.drift.d-fel{background:var(--avvakta-bg)}
+.drift.d-info{background:var(--surface-2)}
+.drift>b{display:flex;gap:8px;align-items:baseline;font-size:16.5px}
+.drift.d-fel>b span{color:var(--avvakta)}
+.drift.d-varning>b span{color:var(--bevaka)}
+.drift p{margin:6px 0 0}
+.drift a{color:inherit;font-weight:600}
+.drift-fler{margin:10px 0 0;padding-left:18px;font-size:14.5px}
+.drift-fler li{margin:4px 0}
+/* facit och mäklare */
+.vaxel:has(>button:nth-child(4)) button{font-size:14.5px;padding:9px 2px}
+.vaxel-liten{margin:12px 0 10px}
+.vaxel-liten button{min-height:34px;font-size:14.5px;padding:6px 4px}
+.facit .expo-leg{margin-top:8px}
+.expo-leg i.streck{height:3px;border-radius:2px;width:14px;vertical-align:3px}
+.jmf .tips i{display:inline-block;width:9px;height:9px;border-radius:3px}
+.facit-namn{display:inline-flex;align-items:center;gap:8px}
+.facit-namn i{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
+#mk-klass{flex:0 1 50%;min-width:0;text-align:right;font:500 17px/1.2 var(--sans);color:var(--ink);border:0;background:transparent;padding:12px 0;-webkit-appearance:none;appearance:none;text-align-last:right}
+/* facit: linjefärger (prövade för färgblindhet mot båda bakgrunderna) */
+:root{--f-ihop:#1964AB;--f-rek:#C9741C;--f-idx:#00A383}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--f-ihop:#3D93DB;--f-rek:#E0843A;--f-idx:#1FAF8E}}
+:root[data-theme=dark]{--f-ihop:#3D93DB;--f-rek:#E0843A;--f-idx:#1FAF8E}
+.rader dt small{display:block;font-weight:400;font-size:13px;color:var(--muted);margin-top:1px}

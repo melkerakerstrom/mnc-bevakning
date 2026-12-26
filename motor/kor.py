@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import krypto, portfolj as P, regler as R, risk, signaler as SG, yahoo as Y
+from . import facit as F, halsa as H, krypto, portfolj as P, regler as R, risk, signaler as SG, yahoo as Y
 
 ROT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 NY = ZoneInfo("America/New_York")
@@ -265,6 +265,7 @@ class Motor:
             g = self.hist["^GSPC"]
             self.spx_lang = pd.concat([self.spx_lang[self.spx_lang.index < g.index[0]], g.Close]).sort_index()
         logg(f"senaste kurser: {n} symboler på {time.time() - t0:.1f} s")
+        self.senaste_uppdatering = dict(n=n, total=len(self.hist), tid=dt.datetime.now(NY).isoformat(timespec="seconds"))
         return n
 
     # --- analys
@@ -412,6 +413,7 @@ class Motor:
         """Bokför alla avslutade handelsdagar t.o.m. 'sista' som inte är bokförda (tar igen missade dagar)."""
         spy = self.hist["SPY"]
         gjort = {}
+        self.vantar = {}
         for key, st in self.st["nivaer"].items():
             n = int(key)
             sb = pd.Timestamp(st["senast_bokford"]) if st.get("senast_bokford") else spy.index[-2]
@@ -420,6 +422,7 @@ class Motor:
                 ok, vad = self.data_klar(st, d)
                 if not ok:
                     logg(f"nivå {n}: bokför inte {d.date()} ännu, dagsdata saknas ({vad})")
+                    self.vantar[key] = (str(d.date()), vad)
                     break
                 self.regelbyte(st, d.date())
                 m = self.marknad(d)
@@ -464,6 +467,7 @@ class Motor:
                 b = dict(datum=str(d), salj=[], kop=[], last=False)
             beslut[n] = b
         data = self.app_data(now, f, d, vy, m, S, beslut)
+        data["halsa"] = H.bedom(self, now, rek_status(self.ut) if self.ut else None, getattr(self, "reserv", None))
         return data
 
     def senast_avslutad(self, now):
@@ -601,7 +605,8 @@ class Motor:
             skriv_json(os.path.join(self.ut, "senaste.json"), data)
             skriv_json(self.fil, self.st)
         skriv_json(os.path.join(self.ut, "status.json"), dict(skapad=data["skapad"], skapad_unix=data["skapad_unix"],
-                                                             fas=data["fas"], krypterad=self.key is not None))
+                                                             fas=data["fas"], krypterad=self.key is not None,
+                                                             varningar=[v["id"] for v in (data.get("halsa") or {}).get("varningar", [])]))
 
 
 DAGNAMN = ["måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag", "söndag"]
@@ -681,6 +686,31 @@ def rek_kor(ut, key):
     skriv_json(os.path.join(ut, "rek_status.json"), status)
 
 
+def reserv_behovs(M, now=None):
+    """Ligger bokföringen efter fast handelsdagen är slut sedan minst 75 minuter? (loopen bokför 15–25 min efter stängning)"""
+    now = now or dt.datetime.now(NY)
+    sista = M.senast_avslutad(now)
+    if sista >= now.date() and now < sessionstider(sista)[3] + dt.timedelta(minutes=75):
+        return False
+    return any((n.get("senast_bokford") or "") < str(sista) for n in M.st["nivaer"].values())
+
+
+def reservbokfor(M, N, now=None):
+    """Hämtar kurserna och bokför dagar som loopen missade. Sant om bokföringen kom ikapp."""
+    fore = min(n.get("senast_bokford") or "" for n in M.st["nivaer"].values())
+    M.hamta()
+    M.reserv = (now or dt.datetime.now(NY)).astimezone(SE).strftime("%H:%M")
+    data = M.skanna(now)
+    efter = min(n.get("senast_bokford") or "" for n in M.st["nivaer"].values())
+    if efter <= fore:                               # inget nytt bokfört (t.ex. kurser saknas): inget reservbesked
+        M.reserv = None
+        data["halsa"] = H.bedom(M, now, rek_status(M.ut))
+    logg(f"reservbokföring: {fore} -> {efter}")
+    H.notifiera(M, data["halsa"], N.skicka)
+    M.publicera(data)
+    return True
+
+
 def rek_starta(ut):
     import subprocess
     import sys
@@ -712,16 +742,34 @@ def main():
         n = N.registreringar(M)
         logg("nya registreringar:", n)
         konton.synka(ut, M.key, APPCFG)
-        sen = os.path.join(ut, "senaste.json")
-        if n and os.path.exists(sen):
-            data = las_tillstand(sen, M.key)
-            data["prenumeranter"] = [p["id"] for p in M.st.get("prenumeranter", [])]
-            M.publicera(data)
-        elif n:
-            skriv_json(fil, krypto.kryptera(M.st, M.key) if M.key else M.st)
-        if rek_dags(ut):                            # reserv om dagens loopkörningar aldrig hann köra listorna
+        rek_nu = rek_dags(ut)
+        if rek_nu:                                  # reserv om dagens loopkörningar aldrig hann köra listorna
             rek_kor(ut, M.key)
             konton.publicera(ut)
+        sen = os.path.join(ut, "senaste.json")
+        reserv = False
+        if reserv_behovs(M):                        # dagens loopkörning uteblev eller bokförde inte: gör det i efterhand
+            try:
+                reserv = reservbokfor(M, N)
+            except Exception as e:  # noqa: BLE001
+                logg("FEL i reservbokföringen:", repr(e))
+        if not reserv and os.path.exists(sen):
+            data = las_tillstand(sen, M.key)
+            gam = data.get("halsa") or {}
+            ny = H.bedom(M, None, rek_status(ut))
+            kvar = [v for v in gam.get("varningar", []) if v["id"] in H.FRAN_SKANNING]   # kräver kurserna, som inte hämtas här
+            ny["varningar"] = kvar + [v for v in ny["varningar"] if v["id"] not in H.FRAN_SKANNING]
+            ny["ok"] = not any(v["niva"] == "fel" for v in ny["varningar"])
+            andrat = [v["id"] for v in ny["varningar"]] != [v["id"] for v in gam.get("varningar", [])]
+            data["halsa"] = dict(gam, **{k: ny[k] for k in ("ok", "varningar", "kontrollerad")})
+            if n or andrat:
+                data["prenumeranter"] = [p["id"] for p in M.st.get("prenumeranter", [])]
+                H.notifiera(M, data["halsa"], N.skicka)
+                M.publicera(data)
+        elif n and not reserv:
+            skriv_json(fil, krypto.kryptera(M.st, M.key) if M.key else M.st)
+        if reserv or rek_nu or F.alder_timmar(ut, M.key) > 20:
+            F.uppdatera(ut, M.key, st=M.st)
         return
     M.hamta()
     if a.lage == "init":
@@ -741,6 +789,7 @@ def main():
             M.uppdatera()
         data = M.skanna(now)
         N.hantera(M, data)
+        H.notifiera(M, data["halsa"], N.skicka)
         M.publicera(data)
         logg("klar:", data["fas"], data["antal"])
         return
@@ -757,6 +806,7 @@ def main():
                 M.uppdatera()
             data = M.skanna(now)
             N.hantera(M, data)
+            H.notifiera(M, data["halsa"], N.skicka)
             M.publicera(data)
             if os.environ.get("MNC_PUSH_KOMMANDO"):
                 os.system(os.environ["MNC_PUSH_KOMMANDO"])
@@ -778,6 +828,8 @@ def main():
         except Exception:  # noqa: BLE001
             rek.kill()
     konton.synka(ut, M.key, APPCFG)                 # dagens besked till varje persons fil före sista publiceringen
+    if f in ("efter", "stangd") or F.alder_timmar(ut, M.key) > 20:
+        F.uppdatera(ut, M.key, st=M.st)             # facit efter dagens bokföring och listor
 
 
 if __name__ == "__main__":

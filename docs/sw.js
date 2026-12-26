@@ -1,6 +1,6 @@
 /* Service worker: appen fungerar offline och tar emot notiser. */
-const CACHE = 'mnc-v4';
-const SKAL = ['./', 'index.html', 'app.css', 'app.js', 'config.js', 'manifest.webmanifest', 'favicon.ico',
+const CACHE = 'mnc-v5';
+const SKAL = ['./', 'index.html', 'app.css', 'app.js', 'config.js', 'manifest.webmanifest', 'favicon.ico', 'avgifter.json',
   'ikoner/ikon-192.png', 'ikoner/ikon-96.png', 'ikoner/apple-touch-icon.png', 'ikoner/mnc-ikon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SKAL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

@@ -120,6 +120,21 @@ används (i dag tvillingaktier i Stockholm, som inte höll), med Motvikt överst
 `MNC_FAMILJEKOD=… python verktyg/bygg_testat.py`, som kopierar sidan till `docs/testat/<id>/`, märker den överst och
 krypterar dess datafiler med familjekoden (repot är publikt). `docs/testat/testat.json` listar dem med nyckeltal.
 
+**Drift och larm (27 dec 2026):** `motor/halsa.py` bedömer varje körning: kursdata som saknas för aktier vi äger eller
+för SPY/VIX, bokföring som ligger efter, kurser som inte kommer fram, rekommendationer som inte räknats 21:30. Varningarna
+står i `senaste.json` (`halsa`) och visas överst på Idag; de viktiga skickas som notis en gång per dag. Uteblir loopen
+helt bokför registrera-körningen dagen i efterhand (`reservbokfor`) och säger till. Appen räknar själv ut när bevakningen
+senast borde ha hörts av, eftersom en körning som aldrig startar inte kan larma om sig själv.
+
+**Facit (från 28 dec 2026):** `motor/facit.py` skriver `facit.json` efter dagens körning: Motvikt per nivå, alla köpta
+rekommendationer (10 000 kr per råd, tidsviktat), "hälften var" (50 % Motvikt nivå 3, 25 % Raketer, 25 % Mellannivå enligt
+`config/ihop.json`) och två indexfonder (URTH och SPY i kronor), allt från samma startdag, i kronor och efter
+avgifterna hos varje mäklare. Startdagen står i `config/app.json` (`facit_start`).
+
+**Avgifter:** `docs/avgifter.json` har courtage och valutaväxling för Avanza, Nordnet och Interactive Brokers per
+marknad. Samma räkning finns i `motor/avgifter.py` (facit) och i appen (vad som blir kvar av varje affär, valt under
+Inställningar → Mäklare och avgifter).
+
 **Datakontroll:** saknas en handelsdag i Yahoos dagsdata (hände 22 dec 2026) fylls den med dagsstaplar byggda av
 timdata. Går det inte bokförs dagen inte förrän datan finns, så att inget säljs på fel nivå.
 
@@ -127,7 +142,7 @@ timdata. Går det inte bokförs dagen inte förrän datan finns, så att inget s
 (`risk.ver`). Första handelsdagen med en ny version får varje nivå en ny rad i sin regelhistorik. Tidigare dagar och affärer behåller sin version och räknas
 aldrig om; appen visar regelbytet som en streckad linje i graferna.
 
-Filer: `motor/` (yahoo, regler, signaler, regler_app, regler_v2, risk, portfolj, notiser, krypto, kor), `docs/` (appen),
+Filer: `motor/` (yahoo, regler, signaler, regler_app, regler_v2, risk, portfolj, notiser, krypto, kor, halsa, facit, avgifter), `docs/` (appen),
 `config/` (strategi, risknivåer, statistik, börskalender 2026–2028, S&P 500-historik för kärnan), `verktyg/`.
 
 Kurser: Yahoo Finance (siffror, ca 0–2 minuters fördröjning). Signaler och råd: M.N.C:s egna regler och backtester.

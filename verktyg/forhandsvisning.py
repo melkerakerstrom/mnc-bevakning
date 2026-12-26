@@ -19,6 +19,7 @@ if tid:
     sim = T.skanna(dt.datetime.fromisoformat(tid).replace(tzinfo=NY))
     risk.VERSIONER[-1]["fran"] = gammal
     sim["simulerad"] = True
+    sim.pop("halsa", None)                       # en spelad dag har inga riktiga driftlarm
 D = os.path.join(ROT, "docs")
 html = open(os.path.join(D, "index.html"), encoding="utf-8").read()
 css = open(os.path.join(D, "app.css"), encoding="utf-8").read()
@@ -41,7 +42,11 @@ ff = os.path.join(D, "mal", "ferrari.json")
 ferrari = open(ff, encoding="utf-8").read().replace("</", "<\\/") if os.path.exists(ff) else "null"
 rf = os.environ.get("MNC_REK_FIL") or os.path.join(ROT, "lokal", "rek.json")
 rek = open(rf, encoding="utf-8").read().replace("</", "<\\/") if os.path.exists(rf) else "null"
-boot = f"""<script>window.MNC_CONFIG={{}};window.MNC_NU={data};window.MNC_SIM={simj};window.MNC_DATA=window.MNC_NU;window.MNC_TESTAT={testat};window.MNC_FERRARI={ferrari};window.MNC_REK={rek};</script>"""
+af = os.path.join(D, "avgifter.json")
+avg = open(af, encoding="utf-8").read().replace("</", "<\\/") if os.path.exists(af) else "null"
+fcf = os.environ.get("MNC_FACIT_FIL") or os.path.join(ROT, "lokal", "facit.json")
+facit = open(fcf, encoding="utf-8").read().replace("</", "<\\/") if os.path.exists(fcf) else "null"
+boot = f"""<script>window.MNC_CONFIG={{}};window.MNC_NU={data};window.MNC_SIM={simj};window.MNC_DATA=window.MNC_NU;window.MNC_TESTAT={testat};window.MNC_FERRARI={ferrari};window.MNC_REK={rek};window.MNC_AVGIFTER={avg};window.MNC_FACIT={facit};</script>"""
 html = html.replace('<script src="config.js"></script>', boot)
 html = html.replace('<script src="app.js"></script>', f"<script>{js}</script>" + ("""<script>{const b=document.getElementById('vx');let s=false;
 b.addEventListener('click',()=>{s=!s;window.MNC_DATA=s?window.MNC_SIM:window.MNC_NU;b.textContent=s?'Visa läget just nu':'Visa beslutsläget 21:35';

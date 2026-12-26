@@ -181,8 +181,9 @@ function liveStatus(fel) {
   const el = $('#live'); if (!el || !S.data) return;
   const d = S.data, alder = Date.now() / 1000 - d.skapad_unix, oppen = ['oppen', 'beslut', 'stangning'].includes(d.fas);
   const tid = new Date(d.skapad_unix * 1000).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' });
-  el.className = 'live' + (fel ? ' gammal' : oppen ? (alder < 600 ? ' pa' : ' gammal') : '');
-  el.querySelector('span').textContent = PREVIEW ? `${d.simulerad ? 'Simulerat' : 'Förhandsvisning'} ${tid}` : fel ? `Offline · ${tid}` : oppen ? `Live · ${tid}` : `Uppdaterad ${tid}`;
+  const sen = !PREVIEW && driftLage().some(v => v.id === 'gammal');
+  el.className = 'live' + (fel || sen ? ' gammal' : oppen ? (alder < 600 ? ' pa' : ' gammal') : '');
+  el.querySelector('span').textContent = PREVIEW ? `${d.simulerad ? 'Simulerat' : 'Förhandsvisning'} ${tid}` : fel ? `Offline · ${tid}` : sen ? `Försenad · ${tid}` : oppen ? `Live · ${tid}` : `Uppdaterad ${tid}`;
 }
 
 /* ---------------------------------------------------------------- vyer */
@@ -213,6 +214,7 @@ function renderIdag() {
         <div class="varde">${karnaMal > 0.005 ? pct(karnaMal, 0, false) : 'Ingen'}</div>
         <div class="under">${m.trend_upp ? 'Index över 200-dagarssnittet' : 'Index under 200-dagarssnittet'}</div></div>
     </div></div>`;
+  h += driftRuta();
   h += minaIdag();
 
   // regelbyte: en ruta veckan före och veckan efter
@@ -298,6 +300,7 @@ function kopKort(k, f) {
       <div><dt>Take profit</dt><dd class="num">Stängning över ${usd(k.tp)}<small>${ok(k.riktkurs) ? `Typisk affär säljs runt ${usd(k.riktkurs)} (${pct(k.mal_pct, 1)}) efter ${nf(k.mal_dagar, 0)} dagar` : `Vanlig vinst ${pct(k.mal_pct, 1)} (median, backtest)`}</small></dd></div>
       <div><dt>Stop loss</dt><dd class="num">${stopTxt}</dd></div>
       <div><dt>Hävstång</dt><dd>${hav}</dd></div>
+      ${avgTextMotvikt(k.t, st.belopp, kurs)}
       <div><dt>Sälj senast</dt><dd>${esc(datumText(k.salj_senast, { weekday: 'short', day: 'numeric', month: 'short' }))}<small>Efter 10 handelsdagar</small></dd></div>
       ${v2 ? '' : `<div><dt>Vinstchans</dt><dd class="num">${pct(k.vinstchans, 0, false)}<small>Snitt ${pct(k.snitt, 2)} per affär på din nivå, 2015–2026</small></dd></div>`}
     </dl>
@@ -331,7 +334,8 @@ function saljKort(s, f) {
       <div><b class="num ${klass(avk)}">${pil(avk)}${pct(avk, 1)}</b><span>sedan köpet ${esc(kortDatum(p.in_datum))}</span></div>
     </div>
     <dl class="rader"><div><dt>Orsak</dt><dd>${esc(orsakText(s.orsak))}</dd></div>
-      <div><dt>Kurs nu</dt><dd class="num">${usd(a.pris ?? p.pris)}</dd></div></dl>
+      <div><dt>Kurs nu</dt><dd class="num">${usd(a.pris ?? p.pris)}</dd></div>
+      ${(() => { const b = antal ? antal * (a.pris ?? p.pris) * usdsek() : (p.vikt || 0) * S.kapital * (1 + (avk || 0)), f = avgift(s.t, b, { salj: true, pris: a.pris ?? p.pris }); return f ? `<div><dt>Avgift</dt><dd class="num">ca ${kr(f.totalt)}<small>Hos ${esc(mkNamn())}, ${pct(f.andel, 2, false)} av försäljningen</small></dd></div>` : ''; })()}</dl>
     <details class="mer"><summary>Så lägger du ordern</summary><ol class="steg">
       <li>Öppna Interactive Brokers och sök på <b>${esc(s.t)}</b>.</li>
       <li>Tryck <b>Sälj</b> och välj hela innehavet${antal ? ` (${nf(antal)} aktier)` : ''}.</li>
@@ -683,6 +687,10 @@ function rekRutor(a) {
   if (inn?.till_datum) rutor.push(`<div><small>${rekAgd(a) ? 'Nästa beslut' : 'Äg till'}</small><b>${rekDag(inn.till_datum)}</b><span>${esc(inn.till_datum.slice(0, 4))}</span></div>`);
   return rutor.length ? `<div class="rek-rutor">${rutor.join('')}</div>` : '';
 }
+function rekAvgift(a) {
+  const sk = a.sakerhet, b = (ok(sk?.max_andel) ? sk.max_andel : 0.02) * S.kapital, tr = turRetur(a.s, b); if (!tr) return '';
+  return `<p class="liten">Köper du för ${kr(b)} hos ${esc(mkNamn())} kostar köp och sälj tillsammans ca ${kr(tr.kr)}, ${pct(tr.andel, 2, false)} av affären${tr.kop.vaxling ? ', valutaväxlingen inräknad' : ''}.</p>`;
+}
 function rekPlan(a) {
   const P = (a.plan || []).filter(x => x.text !== (rekAgd(a) ? a.salj.text : a.trigger?.text)); if (!P.length) return '';   // steget som redan står överst visas inte två gånger
   const sk = a.sakerhet, s = a.salj, inn = a.innehav;
@@ -693,7 +701,7 @@ function rekPlan(a) {
     'Äg': inn?.till_datum ? `till ${rekDag(inn.till_datum, { day: 'numeric', month: 'short', year: 'numeric' })}` : '',
     'Sälj': s && (s.krav || []).length ? `${nf(s.klarar ?? 0, 0)} av 3 krav` : '',
     'Mål': ok(a.salj_trigger?.kurs) ? rekPris(a.salj_trigger.kurs, a.valuta) : '' }[x.steg] || '');
-  const lugn = ok(sk?.insats_lugn) ? `<p class="liten">Hälften är ${String(+(sk.insats_lugn * 100).toFixed(2)).replace('.', ',')}\u00a0% av sparpengarna. Ett råd, inget krav.</p>` : '';
+  const lugn = (ok(sk?.insats_lugn) ? `<p class="liten">Hälften är ${String(+(sk.insats_lugn * 100).toFixed(2)).replace('.', ',')}\u00a0% av sparpengarna. Ett råd, inget krav.</p>` : '') + rekAvgift(a);
   const mal = n => n ? `<p style="margin-top:10px"><b>Målet nåddes ${rekDag(n.dag)}.</b> ${esc(n.text || '')}</p>${malVal(n)}` : '';
   return `<h3 class="rek-h">Planen</h3><div class="grupp rek-plan">${P.map(x => las(esc(x.steg), `<p>${esc(x.text)}</p>${x.steg === 'Sälj' ? krav : ''}${x.steg === 'Mål' ? mal(a.salj_trigger?.nadd) : ''}${x.steg === 'Hur mycket' ? lugn : ''}`, { sv: sv(x), cls: x.steg === 'Obs' ? 'obs' : '' })).join('')}</div>`;
 }
@@ -812,6 +820,10 @@ function renderPortfoljer() {
       <span><span class="n1">${esc(a.namn)}${flerVer && a.v ? `<span class="vtag">regler ${esc(a.v)}</span>` : ''}</span><span class="n2">${esc(kortDatum(a.in_datum))} → ${esc(kortDatum(a.ut_datum))} · ${esc(orsakKort(a.orsak))}</span></span>
       <span class="h num ${klass(a.avk)}" style="font-weight:700">${pil(a.avk)}${pct(a.avk, 1)}</span></button></li>`).join('')}</ul>`
     : `<div class="kort tomt"><b>Inga avslutade affärer än</b>Nivå ${v} följs sedan ${esc(datumText(start, { day: 'numeric', month: 'long' }))}. Historiskt vinner ungefär två av tre affärer.</div>`;
+  if (aff.length && AVG.cfg) {
+    const b = (nivaInfo(v).platsvikt || 0.1) * S.kapital, ef = aff.map(a => ok(a.avk) ? a.avk - (turRetur(a.t, b, { pris: 100 })?.andel || 0) : null).filter(ok);
+    if (ef.length) { const sn = ef.reduce((x, y) => x + y, 0) / ef.length; h += `<p class="liten">Efter avgifterna hos ${esc(mkNamn())} blir snittet ungefär <b class="${klass(sn)}">${pct(sn, 2)}</b> per affär, räknat på en vanlig affär om ${kr(b)}. Byt mäklare under Inställningar.</p>`; }
+  }
   h += `</div>`;
   h += `<div class="sek">${sekHuvud(4, 'Nivån historiskt', 'backtest per år')}${arsStaplar(v)}</div>`;
   return h;
@@ -820,7 +832,7 @@ function renderPortfoljer() {
    Varje flik i menyn öppnar alltid sin huvudvy. En flik kan ha undervyer som väljs med samma växel högst upp,
    och varje vy börjar med rubrik I. Undervyer har egna adresser (#ferrari, #testat) så att länkar landar rätt. */
 const UNDERVY = {
-  portfolj: [['port', 'Motvikt'], ['mina', 'Mina aktier'], ['ferrari', 'Ferrarimålet']],
+  portfolj: [['port', 'Motvikt'], ['facit', 'Facit'], ['mina', 'Mina aktier'], ['ferrari', 'Ferrari']],
   mer: [['inst', 'Inställningar'], ['testat', 'Testade strategier']],
   aktier: [['motvikt', 'Motvikt'], ['rekommendationer', 'Rekommendationer']],
 };
@@ -831,9 +843,229 @@ const hashFor = flik => { const L = UNDERVY[flik], v = uv(flik); return L && v !
 const franHash = h => { for (const [f, L] of Object.entries(UNDERVY)) if (L.slice(1).some(x => x[0] === h)) { S.uv[f] = h; return f; } return h; };
 const renderFlik = flik => ({ aktier: renderAktier, portfolj: renderPortfolj, mer: renderMer }[flik] || (() => {}))();
 
+/* ---------------------------------------------------------------- avgifter per mäklare
+   docs/avgifter.json, samma räkning som motor/avgifter.py. Klassen "auto" = den billigaste klassen för varje affär
+   (Avanza och Nordnet låter dig byta klass samma dag). */
+const AVG = { cfg: window.MNC_AVGIFTER || null, laddar: false };
+async function hamtaAvgifter() {
+  if (AVG.cfg || AVG.laddar) return; AVG.laddar = true;
+  try { const r = await fetch('avgifter.json', { cache: 'no-cache' }); if (r.ok) AVG.cfg = await r.json(); } catch { /* utan avgifter visas inga avgiftsrader */ }
+  AVG.laddar = false;
+  if (AVG.cfg && S.data) { renderIdag(); renderFlik(S.flik); }
+}
+const MAKLARE = () => AVG.cfg?.maklare || {};
+const mkVal = () => { const m = LS.get('maklare', 'avanza'); return MAKLARE()[m] ? m : 'avanza'; };
+const klassVal = (mk = mkVal()) => { const k = LS.get('klass_' + mk, 'auto'); return MAKLARE()[mk]?.klasser?.[k] ? k : 'auto'; };
+const mkNamn = (mk = mkVal()) => MAKLARE()[mk]?.namn || mk;
+const avgMarknad = s => { s = String(s || ''); if (!s.includes('.') || s.startsWith('^')) return 'us'; return { ST: 'se', CO: 'dk', OL: 'no', HE: 'fi' }[s.split('.').pop().toUpperCase()] || 'eu'; };
+const MARKVAL = { se: 'SEK', dk: 'DKK', no: 'NOK', fi: 'EUR', eu: 'EUR', us: 'USD' };
+const avgFx = () => ({ ...minaValutor(), USD: usdsek() });
+function avgift(s, belopp, o = {}) {
+  const C = AVG.cfg; if (!C || !(belopp > 0)) return null;
+  const mk = o.mk || mkVal(), M = C.maklare[mk]; if (!M) return null;
+  const kl = o.klass !== undefined ? o.klass : klassVal(mk) === 'auto' ? null : klassVal(mk);
+  if (!kl || !M.klasser[kl]) return Object.keys(M.klasser).map(k => avgift(s, belopp, { ...o, mk, klass: k })).filter(Boolean).sort((a, b) => a.totalt - b.totalt)[0] || null;
+  const fx = o.fx || avgFx(), m = avgMarknad(s), k = M.klasser[kl][m], f = v => v === 'SEK' ? 1 : +fx[v] || 0;
+  let c;
+  if (Array.isArray(k)) c = Math.max(belopp * k[0], k[1] * f(k[2]));
+  else { const ks = (o.pris || 0) * f(k.valuta), antal = ks ? belopp / ks : 0; c = Math.min(Math.max(k.min * f(k.valuta), antal * k.per_aktie * f(k.valuta)), belopp * k.max_andel); }
+  if (o.salj && m === 'us') c += belopp * 0.00002;                     // SEC-avgiften vid sälj i USA
+  const vx = MARKVAL[m] !== 'SEK' ? belopp * M.vaxling : 0;
+  return { courtage: c, vaxling: vx, totalt: c + vx, andel: (c + vx) / belopp, klass: kl, mk };
+}
+function turRetur(s, belopp, o = {}) {
+  const a = avgift(s, belopp, o), b = avgift(s, belopp, { ...o, salj: true });
+  return a && b ? { kr: a.totalt + b.totalt, andel: (a.totalt + b.totalt) / belopp, kop: a, salj: b } : null;
+}
+// Motvikts typiska affär före mäklarens avgifter (2015–2026, din nivå)
+const motviktSnitt = () => nivaInfo(S.niva).stats?.OOS?.snitt_affar ?? S.data?.statistik?.oos?.snitt ?? null;
+function avgTextMotvikt(t, belopp, pris) {
+  const tr = turRetur(t, belopp, { pris }), sn = motviktSnitt(); if (!tr) return '';
+  const netto = ok(sn) ? sn - tr.andel : null;
+  return `<div><dt>Avgift</dt><dd class="num">ca ${kr(tr.kr)}<small>Hos ${esc(mkNamn())}, köp och sälj tillsammans, ${pct(tr.andel, 2, false)} av affären${ok(sn) ? `. En typisk affär gav ${pct(sn, 1)} före avgifter, alltså ungefär ${pct(netto, 1)} efter.` : '.'}${ok(netto) && netto < sn / 2 ? ' Avgifterna äter mer än hälften av vinsten.' : ''}</small></dd></div>`;
+}
+function maklarVal(liten = false) {
+  const M = MAKLARE(); if (!Object.keys(M).length) return '';
+  return `<div class="vaxel${liten ? ' vaxel-liten' : ''}" role="radiogroup" aria-label="Mäklare">${Object.entries(M).map(([id, m]) =>
+    `<button role="radio" data-maklare="${id}" aria-checked="${mkVal() === id}" aria-selected="${mkVal() === id}">${esc(id === 'ibkr' ? 'IBKR' : m.namn)}</button>`).join('')}</div>`;
+}
+function renderMaklare() {
+  const C = AVG.cfg; if (!C) return `<p class="liten">Avgifterna laddas.</p>`;
+  const mk = mkVal(), M = C.maklare[mk], niv = nivaInfo(S.niva), sn = motviktSnitt();
+  const motBelopp = (niv.platsvikt || 0.1) * S.kapital, rekBelopp = 0.03 * S.kapital;
+  const rader = [
+    ['Motvikt, en aktie i USA', 'NKE', motBelopp, 100, `${pct(niv.platsvikt || 0.1, 0, false)} av ditt kapital`],
+    ['Rekommendation, svensk aktie', 'INSTAL.ST', rekBelopp, null, '3 % av ditt kapital'],
+    ['Rekommendation, dansk aktie', 'DEMANT.CO', rekBelopp, null, '3 % av ditt kapital'],
+  ].map(([namn, s, b, pris, om]) => { const tr = turRetur(s, b, { pris }); return tr ? `<div><dt>${esc(namn)}<small>${kr(b)}, ${esc(om)}</small></dt><dd class="num">${kr(tr.kr)}<small>${pct(tr.andel, 2, false)} köp och sälj${tr.kop.klass ? ` · ${esc(tr.kop.klass)}` : ''}</small></dd></div>` : ''; }).join('');
+  const trM = turRetur('NKE', motBelopp, { pris: 100 }), netto = ok(sn) && trM ? sn - trM.andel : null;
+  const jmf = Object.keys(C.maklare).map(id => { const t = turRetur('NKE', motBelopp, { pris: 100, mk: id }); return t ? [id, t.andel] : null; }).filter(Boolean);
+  const bast = jmf.sort((a, b) => a[1] - b[1])[0];
+  return `${maklarVal()}
+    <div class="grupp" style="margin-top:12px"><label class="falt-rad"><span>Courtageklass<small>${klassVal() === 'auto' ? 'Den billigaste klassen för varje affär' : 'Samma klass för alla affärer'}</small></span>
+      <select id="mk-klass"><option value="auto"${klassVal() === 'auto' ? ' selected' : ''}>Billigaste</option>${Object.keys(M.klasser).map(k => `<option${klassVal() === k ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></label></div>
+    <div class="kort"><dl class="rader" style="margin:0">${rader}</dl></div>
+    ${ok(netto) ? `<div class="info${netto < sn / 2 ? ' varning' : ''}" style="margin-top:12px"><b>Motvikt hos ${esc(mkNamn())}:</b> en typisk affär gav ${pct(sn, 1)} före avgifter och ungefär ${pct(netto, 1)} efter.${bast && bast[0] !== mk ? ` Hos ${esc(mkNamn(bast[0]))} blir det ${pct(sn - bast[1], 1)}.` : ''}${netto < sn / 2 ? ' Strategin gör många små affärer och behöver en mäklare med låga avgifter.' : ''}</div>` : ''}
+    ${las('Så räknas avgifterna', `<p>${esc(M.vaxling_text || '')} ${esc(M.not || '')}</p><p class="liten">${esc(C.skatt_kop?.text || '')} Prislistor lästa ${esc(datumText(C.avlast, { day: 'numeric', month: 'long', year: 'numeric' }))}. Fondernas egna avgifter ingår redan i deras kurser.</p>`)}`;
+}
+
+/* ---------------------------------------------------------------- facit: samma startdag, kronor, efter avgifter (motor/facit.py) */
+async function hamtaFacit() {
+  if (PREVIEW) { if (S.facit === undefined) S.facit = window.MNC_FACIT ?? null; return; }
+  if (S.facitLaddar || (S.facit !== undefined && Date.now() - (S.facitTid || 0) < 15 * 60e3) || !S.key) return;
+  S.facitLaddar = true; const fore = S.facit?.uppdaterad;
+  try {
+    let txt;
+    try { const r = await fetch(rawFil('facit.json') + '?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw 0; txt = await r.text(); }
+    catch { const r = await fetch(apiFil('facit.json'), { headers: { Accept: 'application/vnd.github.raw' }, cache: 'no-store' }); if (!r.ok) throw 0; txt = await r.text(); }
+    const blob = JSON.parse(txt); S.facit = blob.ct ? await dekryptera(blob, S.key) : blob; LS.set('facitcache', blob);
+  } catch {
+    if (S.facit === undefined) { const c = LS.get('facitcache', null); try { S.facit = c ? (c.ct ? await dekryptera(c, S.key) : c) : null; } catch { S.facit = null; } }
+  } finally { S.facitTid = Date.now(); S.facitLaddar = false; }
+  if (S.facit?.uppdaterad !== fore && S.flik === 'portfolj' && uv('portfolj') === 'facit') renderPortfolj();
+}
+const FACITLINJER = [['motvikt', 'Motvikt', 'var(--ink)', 2.6, ''], ['ihop', 'Hälften var', 'var(--f-ihop)', 2.2, ''], ['rek', 'Rekommendationerna', 'var(--f-rek)', 2.2, ''],
+  ['global', 'Global indexfond', 'var(--f-idx)', 2, ''], ['sp500', 'S&P 500-fond', 'var(--muted)', 1.5, '4 3']];
+const FG = { W: 340, H: 200, PL: 40, PR: 64, PT: 10, PB: 22 };
+function facitSerier(F) {
+  const mk = mkVal();
+  return { motvikt: F.motvikt?.[String(S.niva)]?.[mk] || null, ihop: F.ihop?.[mk] || null, rek: F.rek?.[mk] || null, global: F.index?.global?.serie || null, sp500: F.index?.sp500?.serie || null };
+}
+const facitNamn = id => id === 'motvikt' ? `Motvikt nivå ${S.niva}` : FACITLINJER.find(x => x[0] === id)[1];
+const sistaVarde = s => { for (let i = (s || []).length - 1; i >= 0; i--) if (ok(s[i])) return [i, s[i]]; return [null, null]; };
+function facitGraf(F, Ser) {
+  const { W, H, PL, PR, PT, PB } = FG, D = F.dagar || [], n = D.length; if (n < 2) return '';
+  const L = FACITLINJER.filter(([id]) => (Ser[id] || []).some(ok));
+  const v = L.flatMap(([id]) => Ser[id].filter(ok).map(x => x / 100 - 1)).concat([0]);
+  let mn = Math.min(...v), mx = Math.max(...v); const pad = Math.max((mx - mn) * 0.12, 0.004); mn -= pad; mx += pad;
+  const X = i => PL + i / (n - 1) * (W - PL - PR), Y = y => PT + (mx - y) / (mx - mn) * (H - PT - PB);
+  const steg = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5].find(t => (mx - mn) / t <= 4) || 1;
+  let ax = '';
+  for (let t = Math.ceil(mn / steg) * steg; t <= mx + 1e-9; t += steg) ax += `<line x1="${PL}" x2="${W - PR}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="var(--rule)" stroke-width="${Math.abs(t) < 1e-9 ? 1.4 : 1}"/><text x="${PL - 6}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end" class="axel">${pct(t, steg < 0.01 ? 1 : 0)}</text>`;
+  const lin = (s, f, w, da) => `<polyline points="${s.map((y, i) => ok(y) ? `${X(i).toFixed(1)},${Y(y / 100 - 1).toFixed(1)}` : '').filter(Boolean).join(' ')}" fill="none" stroke="${f}" stroke-width="${w}"${da ? ` stroke-dasharray="${da}"` : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
+  // namn vid linjernas slut, isär så att de inte krockar
+  const et = L.map(([id, namn, f]) => { const [, y] = sistaVarde(Ser[id]); return { id, f, y: Y(y / 100 - 1), v: y / 100 - 1 }; }).sort((a, b) => a.y - b.y);
+  et.forEach((e, i) => { if (i && e.y - et[i - 1].y < 13) e.y = et[i - 1].y + 13; });
+  const xet = [0, n - 1].map((i, k) => `<text x="${X(i)}" y="${H - 6}" text-anchor="${k ? 'end' : 'start'}" class="axel">${esc(kortDatum(D[i]))}</text>`).join('');
+  return `<figure data-facit style="margin:0"><div style="position:relative"><svg class="graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Facit från ${esc(kortDatum(D[0]))}: ${L.map(([id]) => `${facitNamn(id)} ${pct(sistaVarde(Ser[id])[1] / 100 - 1, 1)}`).join(', ')}">
+    ${ax}${xet}${L.slice().reverse().map(([id, , f, w, da]) => lin(Ser[id], f, w, da)).join('')}
+    ${et.map(e => `<circle cx="${W - PR + 7}" cy="${e.y.toFixed(1)}" r="3.5" fill="${e.f}"/><text x="${W - PR + 14}" y="${(e.y + 4).toFixed(1)}" class="etikett-linje" fill="var(--ink)">${pct(e.v, 1)}</text>`).join('')}
+    <line class="kors" x1="0" x2="0" y1="${PT}" y2="${H - PB}" stroke="var(--muted)" stroke-width="1" style="display:none"/></svg><div class="tips num" style="display:none"></div></div>
+    <div class="expo-leg">${L.map(([id, , f, , da]) => `<span><i class="${da ? 'streck' : ''}" style="background:${f}"></i>${esc(facitNamn(id))}</span>`).join('')}</div></figure>`;
+}
+function facitHover(e) {
+  const fig = e.target.closest?.('[data-facit]'), F = S.facit; if (!fig || !F) return;
+  const D = F.dagar || [], n = D.length, Ser = facitSerier(F), { W, PL, PR } = FG; if (n < 2) return;
+  const svg = fig.querySelector('svg'), r = svg.getBoundingClientRect(), pt = e.touches ? e.touches[0] : e;
+  const i = Math.max(0, Math.min(n - 1, Math.round(((pt.clientX - r.left) / r.width * W - PL) / (W - PL - PR) * (n - 1))));
+  const xs = PL + i / (n - 1) * (W - PL - PR), kors = svg.querySelector('.kors'), tips = fig.querySelector('.tips');
+  kors.setAttribute('x1', xs); kors.setAttribute('x2', xs); kors.style.display = '';
+  tips.innerHTML = `<b>${esc(datumText(D[i], { weekday: 'short', day: 'numeric', month: 'short' }))}</b>` + FACITLINJER.filter(([id]) => ok(Ser[id]?.[i]))
+    .map(([id, , f]) => `<div class="r"><i style="background:${f}"></i><span>${esc(facitNamn(id))}</span><span class="${klass(Ser[id][i] / 100 - 1)}">${pct(Ser[id][i] / 100 - 1, 1)}</span></div>`).join('');
+  tips.style.display = ''; tips.style.left = Math.min(Math.max(0, xs / W * r.width - 95), r.width - 190) + 'px';
+}
+function facitSlut(e) { const fig = e.target.closest?.('[data-facit]'); if (!fig) return; fig.querySelector('.kors').style.display = 'none'; fig.querySelector('.tips').style.display = 'none'; }
+/* Inom det normala? Provets årliga försprång (snitt m, spridning sd) ger efter T år ett spann m·T ± 1,28·sd·√T för 8 av 10 utfall. */
+function facitNormalt(k, T, utfall) {
+  if (!k || !(T > 0) || !ok(utfall)) return '';
+  const mitt = k.snitt * T, b = 1.28 * k.sd * Math.sqrt(T), lag = mitt - b, hog = mitt + b;
+  const dom = utfall < lag ? 'sämre än 8 av 10 utfall i provet' : utfall > hog ? 'bättre än 8 av 10 utfall i provet' : 'inom det normala';
+  return `<p class="liten">Efter så här kort tid hamnar 8 av 10 utfall i provet mellan ${pct(lag, 1)} och ${pct(hog, 1)} mot jämförelsen. Nu: ${pct(utfall, 1)}, ${dom}.</p>`;
+}
+/* Hälften var: 50 % Motvikt nivå 3, 25 % Raketer, 25 % Mellannivå. Spann och vinstchans mot indexfonden kommer
+   från provet av blandningen (config/ihop.json, räknat med halva den historiska fördelen). */
+function facitIhop(F, T, v) {
+  const I = F.ihop_info; if (!I) return '';
+  const man = T * 12, nyck = Object.keys(I.kon_halva_fordelen || {}).map(Number).sort((a, b) => a - b);
+  const h = nyck.find(m => m >= man) ?? nyck.at(-1), K = I.kon_halva_fordelen?.[String(h)], sl = I.slar_index_av_100 || {};
+  const hTxt = h === 1 ? 'första månaden' : h < 12 ? `efter ${h} månader` : h === 12 ? 'efter ett år' : `efter ${h / 12} år`;
+  const w = I.vikter || {};
+  let t = `<p class="liten">${pct(w.motvikt, 0, false)} i Motvikt nivå 3, ${pct(w.raketer, 0, false)} i Raketer och ${pct(w.mellanniva, 0, false)} i Mellannivå, ${esc(I.viktas_om || '')}. Pengar som väntar på nästa råd ligger kvar som kontanter.</p>`;
+  if (K) t += `<p class="liten">I provet hamnade 9 av 10 utfall ${hTxt} mellan ${pct(K.p5 / 100, 1)} och ${pct(K.p95 / 100, 1)}. Nu: ${pct(v, 1)}, ${v < K.p5 / 100 ? 'sämre än provet brukar' : v > K.p95 / 100 ? 'bättre än provet brukar' : 'inom det normala'}.</p>`;
+  if (sl.ingen?.['12'] != null) t += `<p class="liten">Efter ett år slår blandningen indexfonden ungefär ${nf(sl.halva?.['12'], 0)} gånger av 100 om den har halva sin historiska fördel, och ${nf(sl.ingen['12'], 0)} gånger av 100 helt utan fördel. Ett år säger alltså nästan ingenting. Efter fem år är det ${nf(sl.halva?.['60'], 0)} mot ${nf(sl.ingen?.['60'], 0)}.</p>`;
+  return t;
+}
+function renderFacit() {
+  hamtaFacit(); hamtaAvgifter();
+  const F = S.facit, start = F?.start || '2026-12-28', D = F?.dagar || [];
+  let h = `${sekHuvud(0, 'Facit', 'i kronor efter avgifter')}
+    <p>Samma startdag för allt: Motvikt på din nivå, hälften var i Motvikt och rekommendationerna, alla rekommendationer och två indexfonder. Allt räknat i kronor och efter avgifterna hos din mäklare. Så syns med tiden om strategierna är värda riktiga pengar.</p>
+    ${maklarVal(true)}`;
+  if (F === undefined) return h + `<div class="kort tomt"><b>Facit laddas</b></div>`;
+  if (!F || D.length < 2) return h + `<div class="kort tomt"><b>Facit börjar ${esc(datumText(start, { weekday: 'long', day: 'numeric', month: 'long' }))}</b>Den första punkten kommer efter den dagens stängning. Alla börjar på samma värde dagen före.</div>${facitOm(F)}`;
+  const Ser = facitSerier(F), sist = id => sistaVarde(Ser[id])[1], g = sist('global');
+  const T = (new Date(D.at(-1)) - new Date(D[0])) / (365.25 * 864e5);
+  const antalRek = Object.values(F.rek_antal || {}).at(-1) || 0;
+  if (F.prov) h += `<div class="info">Förhandsvisning: räknat från ${esc(datumText(F.start, { day: 'numeric', month: 'long' }))} med riktiga kurser och Motvikts riktiga bokföring, för att visa hur facit ser ut. Det riktiga facit börjar ${esc(datumText(F.prov, { day: 'numeric', month: 'long' }))}.</div>`;
+  h += `<div class="kort jmf facit">${facitGraf(F, Ser)}</div>
+    <div class="grupp">${FACITLINJER.filter(([id]) => ok(sist(id))).map(([id, , f]) => {
+      const v = sist(id) / 100 - 1, mot = ok(g) && id !== 'global' ? sist(id) / g - 1 : null;
+      const sv = `<span class="num ${klass(v)}">${pct(v, 1)}</span>`;
+      const k = id === 'motvikt' ? F.kraft?.motvikt?.[String(S.niva)] : id === 'rek' ? F.kraft?.rek?.medel : null;
+      return las(`<span class="facit-namn"><i style="background:${f}"></i>${esc(facitNamn(id))}</span>`, `
+        <dl class="rader" style="margin:0;padding:0">
+          <div><dt>Sedan ${esc(kortDatum(D[0]))}</dt><dd class="num ${klass(v)}">${pct(v, 2)}<small>${kr(S.kapital * (1 + v))} av ${kr(S.kapital)}</small></dd></div>
+          ${ok(mot) ? `<div><dt>Mot global indexfond</dt><dd class="num ${klass(mot)}">${pct(mot, 2)}<small>${mot >= 0 ? 'före' : 'efter'} indexfonden</small></dd></div>` : ''}
+          ${id === 'rek' ? `<div><dt>Råd med i facit</dt><dd class="num">${nf(antalRek)}<small>${kr(F.post_kr || 10000)} i varje</small></dd></div>` : ''}
+        </dl>${id === 'ihop' ? facitIhop(F, T, v) : k ? facitNormalt(k, T, id === 'motvikt' ? sist('motvikt') / sist('sp500') - 1 : mot) : ''}`, { sv });
+    }).join('')}</div>`;
+  return h + facitOm(F);
+}
+function facitOm(F) {
+  const k3 = F?.kraft?.motvikt?.[String(S.niva)], kr_ = F?.kraft?.rek?.medel;
+  return `<div class="sek">${sekHuvud(1, 'Hur länge innan facit säger något?')}<div class="grupp">
+    ${k3 ? las(`Motvikt nivå ${S.niva}`, `<p>I provet slog nivå ${S.niva} S&amp;P 500 med ${pct(k3.snitt, 0)} om året i snitt, men skillnaden svängde ${pct(k3.sd, 0, false)} upp eller ner från år till år. Med de siffrorna tar det ungefär <b>${nf(k3.ar_t2, 0)} år</b> innan försprånget inte längre kan vara tur.</p><p class="liten">Provet innehåller åren reglerna ställdes in på, så försprånget är troligen för ljust och tiden för kort. Tills dess visar facit framför allt om strategin beter sig som i provet.</p>`, { sv: k3.ar_t2 ? `ca ${nf(k3.ar_t2, 0)} år` : '' }) : ''}
+    ${kr_ ? las('Rekommendationerna', `<p>Mellannivån slog börsens snitt med ${pct(kr_.snitt, 0)} om året i provet, och skillnaden svängde ${pct(kr_.sd, 0, false)} från år till år. Det ger ungefär <b>${nf(kr_.ar_t2, 0)} år</b> innan resultatet säger något säkert. Raketerna har ingen jämförelse per år i provet.</p>`, { sv: kr_.ar_t2 ? `ca ${nf(kr_.ar_t2, 0)} år` : '' }) : ''}
+    ${las('Så räknas facit', `<p><b>Motvikt:</b> modellportföljens bokförda värde i dollar gånger dollarkursen. Courtage och valutaväxling hos din mäklare dras på varje aktieaffär. S&amp;P 500-delen räknas som en fond utan courtage.</p>
+      <p><b>Rekommendationerna:</b> lika mycket i varje råd som listorna köper, ${kr(F?.post_kr || 10000)} per råd, i kronor med avgift vid köp och sälj. Avkastningen kedjas dag för dag, så nya och gamla råd väger lika.</p>
+      <p><b>Indexfonderna:</b> ${esc(F?.index?.global?.text || 'MSCI World i kronor')} och ${esc(F?.index?.sp500?.text || 'S&P 500 i kronor')}. Fondernas avgifter ingår redan i kurserna.</p>
+      <p class="liten">Allt börjar på 100 vid stängningen dagen före startdagen. Skatt ingår inte.</p>`)}
+  </div></div>`;
+}
+
+/* ---------------------------------------------------------------- drift: larm när något går fel
+   Motorn skriver sina varningar i senaste.json (motor/halsa.py). En körning som aldrig startar kan inte larma om sig
+   själv, så appen räknar också ut när bevakningen senast borde ha hörts av (bevaka.yml: vardagar 13:07–21:07 UTC). */
+function forvantadKorning(nu) {
+  const grans = nu - 45 * 60e3;
+  for (let t = Math.floor(grans / 3600e3) * 3600e3, i = 0; i < 24 * 9; i++, t -= 3600e3) {
+    const d = new Date(t), dag = d.getUTCDay(), h = d.getUTCHours(), k = t + 7 * 60e3;
+    if (dag >= 1 && dag <= 5 && h >= 13 && h <= 21 && k <= grans) return k / 1000;
+  }
+  return null;
+}
+const tidText = u => new Date(u * 1000).toLocaleString('sv-SE', { weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' });
+function driftLage() {
+  const d = S.data; if (!d) return [];
+  const V = (d.halsa?.varningar || []).slice();
+  if (!PREVIEW && !d.simulerad) {
+    const T = forvantadKorning(Date.now());
+    if (T && d.skapad_unix < T - 600) V.unshift({ id: 'gammal', niva: 'fel', rubrik: 'Bevakningen har inte hörts av', hjalp: Date.now() / 1000 - d.skapad_unix > 6 * 3600,
+      text: `Senaste uppdateringen kom ${tidText(d.skapad_unix)}. Den borde ha kört igen ${tidText(T)}. Det brukar vara GitHub som är sen, och det rättar sig oftast inom en timme. Siffrorna här kan vara gamla.` });
+  }
+  return V;
+}
+function driftRuta() {
+  const V = driftLage(); if (!V.length) return '';
+  const [f, ...rest] = V, gh = `https://github.com/${CFG.owner || 'melkerakerstrom'}/${CFG.repo || 'mnc-bevakning'}/actions`;
+  return `<div class="drift d-${f.niva}" role="${f.niva === 'fel' ? 'alert' : 'status'}"><b><span aria-hidden="true">${f.niva === 'info' ? 'ⓘ' : '⚠'}</span> ${esc(f.rubrik)}</b><p>${esc(f.text)}</p>
+    ${f.hjalp ? `<p class="liten">Har det gått flera timmar: öppna <a href="${gh}" target="_blank" rel="noopener">körningarna på GitHub</a> och se att "Bevaka marknaden" är påslagen. GitHub stänger av schemat om inget händer i repot på 60 dagar.</p>` : ''}
+    ${rest.length ? `<ul class="drift-fler">${rest.map(v => `<li><b>${esc(v.rubrik)}.</b> ${esc(v.text)}</li>`).join('')}</ul>` : ''}</div>`;
+}
+function driftRader() {
+  const d = S.data, H = d.halsa || {}, V = driftLage(), rs = S.rek?.skapad;
+  return `<div class="kort"><dl class="rader" style="margin:0">
+    <div><dt>Senast uppdaterad</dt><dd>${esc(tidText(d.skapad_unix))}</dd></div>
+    ${H.kurser_till ? `<div><dt>Kurser till och med</dt><dd>${rekDag(H.kurser_till, { weekday: 'short', day: 'numeric', month: 'short' })}</dd></div>` : ''}
+    ${H.bokford ? `<div><dt>Bokfört till och med</dt><dd>${rekDag(H.bokford, { weekday: 'short', day: 'numeric', month: 'short' })}</dd></div>` : ''}
+    ${rs ? `<div><dt>Rekommendationer</dt><dd>${rekDag(String(rs).slice(0, 10), { weekday: 'short', day: 'numeric', month: 'short' })} ${esc(String(rs).slice(11, 16))}</dd></div>` : ''}
+    <div><dt>Varningar</dt><dd class="${V.some(v => v.niva === 'fel') ? 'neg' : ''}">${V.length ? esc(V.map(v => v.rubrik).join(', ')) : 'Inga'}</dd></div>
+  </dl></div><p class="liten">Bevakningen kör varje timme under den amerikanska börsdagen. Missas en dag bokförs den i efterhand samma kväll, och du får en notis.</p>`;
+}
+
 function renderPortfolj() {
   const v = uv('portfolj');
-  $('#v-portfolj').innerHTML = vaxel('portfolj') + (v === 'ferrari' ? renderFerrari() : v === 'mina' ? renderMina() : renderPortfoljer());
+  $('#v-portfolj').innerHTML = vaxel('portfolj') + (v === 'ferrari' ? renderFerrari() : v === 'mina' ? renderMina() : v === 'facit' ? renderFacit() : renderPortfoljer());
 }
 
 /* Avkastning sedan start för alla nivåer (procent), vald nivå framhävd, S&P 500 streckad. */
@@ -970,10 +1202,11 @@ function renderInst() {
       <input id="kapital" type="text" inputmode="numeric" value="${esc(nf(S.kapital))}"></div>
     <p class="liten">Används för att räkna ut antal aktier och belopp. Det lämnar aldrig telefonen.</p>`;
   h += `<div class="sek">${sekHuvud(1, 'Notiser')}<div id="notis-ruta">${notisRuta()}</div></div>`;
+  h += `<div class="sek" id="maklare">${sekHuvud(2, 'Mäklare och avgifter')}<p>Välj var du handlar, så visar appen vad som blir kvar av varje affär.</p>${renderMaklare()}</div>`;
   const tp = d.risk?.take_profit || {}, kv = d.risk?.sakerhet?.kvintiler || [];
   const q1 = kv.find(x => x.kvintil === 1), q5 = kv.find(x => x.kvintil === 5);
   const reg = d.regler?.versioner || [];
-  h += `<div class="sek" id="strategin">${sekHuvud(2, 'Så fungerar strategin')}<div class="grupp">
+  h += `<div class="sek" id="strategin">${sekHuvud(3, 'Så fungerar strategin')}<div class="grupp">
     ${las('Motvikt i korthet', `<p><b>Motvikt</b> köper S&amp;P 500-bolag som har fallit kraftigt på kort tid, men bara när marknaden är orolig (VIX över 20). Sådana fall brukar studsa tillbaka inom några dagar.</p>`)}
     ${las('Köp och sälj', `<p><b>Köp</b> sker på stängningskursen samma dag som signalen. <b>Sälj</b> sker första dag aktien stänger över föregående dags högsta (take profit). Ett fast kursmål testades men gav inte bättre resultat. En typisk affär säljs med ${pct(tp.median_vinst_pct, 1)} efter ${nf(tp.median_dagar, 0)} dagar.</p>`, { sv: ok(tp.median_dagar) ? `${nf(tp.median_dagar, 0)} dagar` : '' })}
     ${las('Stop loss', `<p>Faller aktien och stänger mer än fyra normala dagsrörelser under köpkursen säljs den. Det händer sällan och skyddar mot enstaka ras. Efter 10 handelsdagar säljs aktien oavsett.</p>`)}
@@ -983,11 +1216,12 @@ function renderInst() {
     ${reg.length > 1 ? las('Regelversioner', `<p>${reg.map(x => `${esc(x.namn)} från ${esc(datumText(x.fran, { day: 'numeric', month: 'long', year: 'numeric' }))}`).join(', ')}. Allt som bokfördes före ett regelbyte står kvar som det blev och räknas aldrig om.</p>`, { sv: esc(reg.at(-1).version || '') }) : ''}
     ${las('Mäklare och kostnader', `<p>Handla via Interactive Brokers med USD på kontot. Med 0,25 % courtage per affär (vanligt hos svenska nätmäklare) försvinner ungefär halva avkastningen. Siffrorna är backtest på historiska S&amp;P 500-medlemmar efter kostnader, inte en garanti.</p>`)}
   </div></div>`;
-  h += `<div class="sek">${sekHuvud(3, 'Visning')}
+  h += `<div class="sek">${sekHuvud(4, 'Visning')}
     <button class="knapp sek2 full" id="stor-text">${document.documentElement.classList.contains('stor') ? 'Normal text' : 'Större text'}</button>
     <div class="falt"><label for="finnhub">Realtidskurser (valfritt): Finnhub-nyckel</label>
       <input id="finnhub" type="password" autocomplete="off" value="${esc(LS.get('finnhub', ''))}" placeholder="Lämna tomt för kurser varannan minut"></div>
     ${PREVIEW ? '' : '<button class="knapp sek2 full" id="las-om">Lås appen (byt familjekod)</button>'}</div>`;
+  if (!PREVIEW || S.data.halsa) h += `<div class="sek" id="drift">${sekHuvud(5, 'Drift')}${driftRader()}</div>`;
   return h;
 }
 /* Inställningar har två lägen: inställningarna och Testade strategier. */
@@ -1691,6 +1925,7 @@ function oppnaMinaPost(typ, id) {
       ${nadd && !valj ? las('Vid målet', `<p>Målet ${esc(rekPris(nadd.kurs, p.valuta))} nåddes ${rekDag(nadd.dag)}. ${esc(nadd.text || '')}</p>${malVal(nadd, id)}`, { sv: esc(((nadd.val || []).find(v => v.id === nadd.valt) || {}).rubrik || 'Inget val') }) : ''}
       ${typ === 'innehav' ? las('Köpet', `<dl class="rader" style="margin:0;padding:0"><div><dt>Köpdag</dt><dd>${rekDag(p.kop_dag, { day: 'numeric', month: 'short', year: 'numeric' })}</dd></div>
         <div><dt>Köpt</dt><dd class="num">${nf(p.antal)} × ${esc(rekPris(p.kop_kurs, p.valuta))}</dd></div>
+        ${(() => { const f = ok(varde) ? avgift(p.s, varde, { salj: true, pris: kurs }) : null; return f ? `<div><dt>Säljer du i dag</dt><dd class="num">${kr(varde - f.totalt)}<small>efter ca ${kr(f.totalt)} i avgift hos ${esc(mkNamn())}</small></dd></div>` : ''; })()}
         ${ok(b.mal?.procent ?? p.tp_procent) ? `<div><dt>Mål vid köpet</dt><dd class="num">${pct(b.mal?.procent ?? p.tp_procent, 0)}</dd></div>` : ''}
         ${p.halv_sald ? `<div><dt>Sålt en del</dt><dd class="num">${nf(p.halv_sald.antal)} st ${rekDag(p.halv_sald.dag)}</dd></div>` : ''}</dl>`) : ''}
       ${a ? `<button class="rad-lank" data-rek="${esc(p.lista)}:${esc(p.s)}"><span>Visa rekommendationen</span><i aria-hidden="true"></i></button>` : ''}
@@ -1898,6 +2133,7 @@ function visa(data) {
   S.data = data; S.live = {};
   if (!(data.risk?.nivaer || []).some(n => n.niva === S.niva)) S.niva = 3;
   rita(); realtid();
+  hamtaAvgifter();
 }
 function byt(flik) {
   S.flik = flik;
@@ -1908,9 +2144,10 @@ function byt(flik) {
   window.scrollTo({ top: 0 });
 }
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-flik],[data-ga],[data-filter],[data-aktie],[data-niva],[data-vniva],[data-uv],[data-rek],[data-till],[data-fstrat],[data-fval],[data-mina],#visa-fler,#ark-bak,.stang,#notis-pa,#notis-av,#stor-text,#las-om');
+  const el = e.target.closest('[data-maklare],[data-flik],[data-ga],[data-filter],[data-aktie],[data-niva],[data-vniva],[data-uv],[data-rek],[data-till],[data-fstrat],[data-fval],[data-mina],#visa-fler,#ark-bak,.stang,#notis-pa,#notis-av,#stor-text,#las-om');
   if (!el) return;
   if (el.dataset.mina) { e.preventDefault(); return minaKlick(el.dataset.mina); }
+  if (el.dataset.maklare) { LS.set('maklare', el.dataset.maklare); renderFlik(S.flik); if (S.flik !== 'idag') renderIdag(); return; }
   if (el.dataset.flik) { const f = el.dataset.flik; if (S.uv[f] && S.uv[f] !== UNDERVY[f]?.[0][0]) { delete S.uv[f]; if (S.data) renderFlik(f); } return byt(f); }
   if (el.dataset.filter) { e.preventDefault(); S.filter = S.filter === el.dataset.filter ? 'alla' : el.dataset.filter; S.visa = 40; LS.set('filter', S.filter); if (el.dataset.ga) byt(el.dataset.ga); renderAktier(); return; }
   if (el.dataset.ga) return byt(el.dataset.ga);
@@ -1949,11 +2186,12 @@ document.addEventListener('change', e => {
   if (e.target.id === 'f-skatt') { FV.skatt = e.target.checked; fSpara(); ferrUppdatera(); return; }
   if (e.target.id === 'finnhub') { LS.set('finnhub', e.target.value.trim()); realtid(); }
   if (e.target.id === 'enhet') LS.set('namn', e.target.value.trim());
+  if (e.target.id === 'mk-klass') { LS.set('klass_' + mkVal(), e.target.value); renderMer(); return; }
   if (e.target.id === 'mina-mejl' && konto()) { S.konto.mejl = e.target.checked; kontoSpara(); renderPortfolj(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') stangArk(); });
-['pointermove', 'touchmove'].forEach(t => document.addEventListener(t, e => { kurvHover(e); jmfHover(e); fanHover(e); borsHover(e); }, { passive: true }));
-['pointerleave', 'touchend', 'pointerout'].forEach(t => document.addEventListener(t, e => { if (e.type !== 'pointerout' || !e.relatedTarget?.closest?.('[data-kurva],[data-jmf],[data-fan],[data-bors]')) { kurvSlut(e); jmfSlut(e); fanSlut(e); borsSlut(e); } }, { passive: true }));
+['pointermove', 'touchmove'].forEach(t => document.addEventListener(t, e => { kurvHover(e); jmfHover(e); fanHover(e); borsHover(e); facitHover(e); }, { passive: true }));
+['pointerleave', 'touchend', 'pointerout'].forEach(t => document.addEventListener(t, e => { if (e.type !== 'pointerout' || !e.relatedTarget?.closest?.('[data-kurva],[data-jmf],[data-fan],[data-bors],[data-facit]')) { kurvSlut(e); jmfSlut(e); fanSlut(e); borsSlut(e); facitSlut(e); } }, { passive: true }));
 addEventListener('mnc-data', () => visa(window.MNC_DATA));
 addEventListener('hashchange', () => {
   const h = location.hash.slice(1), f = franHash(h);

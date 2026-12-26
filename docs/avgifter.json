@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "avlast": "2026-12-26",
+  "om": "Courtage och valutaväxling per mäklare och marknad. Varje klass: [andel av beloppet, lägsta avgift, valuta för lägsta avgiften]. Används av appen (vad som blir kvar av varje affär) och av motorn (facit efter avgifter).",
+  "kallor": [
+    "Avanza: courtageklasser och växling enligt isk-guiden.se/avanza-courtage (uppdaterad 11 dec 2026) och strategi/utforande/data/kostnader.json (avanza.se, 17 dec 2026)",
+    "Nordnet: nordnet.se/tjanster/prislista/ordinarie-priser-och-rantor.html (läst 26 dec 2026), växling enligt kostnader.json",
+    "Interactive Brokers: interactivebrokers.com, Commissions Stocks Europe och USA (Fixed och Tiered), läst 17 och 26 dec 2026"
+  ],
+  "marknader": {
+    "se": "Sverige",
+    "dk": "Danmark",
+    "no": "Norge",
+    "fi": "Finland",
+    "eu": "Övriga Europa",
+    "us": "USA"
+  },
+  "maklare": {
+    "avanza": {
+      "namn": "Avanza",
+      "standardklass": "Mini",
+      "vaxling": 0.0025,
+      "vaxling_text": "Automatisk valutaväxling 0,25 % åt varje håll.",
+      "fond": 0,
+      "klasser": {
+        "Mini": {"se": [0.0025, 1, "SEK"], "dk": [0.0025, 1, "DKK"], "no": [0.0025, 1, "NOK"], "fi": [0.0025, 0.95, "EUR"], "eu": [0.0025, 1, "EUR"], "us": [0.0025, 1, "USD"]},
+        "Small": {"se": [0.0015, 39, "SEK"], "dk": [0.0015, 39, "DKK"], "no": [0.0015, 39, "NOK"], "fi": [0.0015, 4.95, "EUR"], "eu": [0.0015, 6, "EUR"], "us": [0.0015, 6, "USD"]},
+        "Medium": {"se": [0.00069, 69, "SEK"], "dk": [0.00069, 69, "DKK"], "no": [0.00069, 69, "NOK"], "fi": [0.00069, 7.95, "EUR"], "eu": [0.00089, 8, "EUR"], "us": [0.00089, 8, "USD"]},
+        "Fast pris": {"se": [0, 99, "SEK"], "dk": [0, 99, "DKK"], "no": [0, 99, "NOK"], "fi": [0, 10.95, "EUR"], "eu": [0.00079, 12, "EUR"], "us": [0.00079, 12, "USD"]}
+      },
+      "not": "Klassen Start (gratis under 50 000 kr i sparande) är inte med. Klass kan bytas samma dag."
+    },
+    "nordnet": {
+      "namn": "Nordnet",
+      "standardklass": "Mini",
+      "vaxling": 0.0025,
+      "vaxling_text": "Automatisk valutaväxling 0,25 % åt varje håll.",
+      "fond": 0,
+      "klasser": {
+        "Mini": {"se": [0.0025, 1, "SEK"], "dk": [0.0025, 1, "SEK"], "no": [0.0025, 1, "SEK"], "fi": [0.0025, 1, "SEK"], "eu": [0.0025, 9, "SEK"], "us": [0.0025, 9, "SEK"]},
+        "Liten": {"se": [0.0015, 39, "SEK"], "dk": [0.0015, 39, "SEK"], "no": [0.0015, 39, "SEK"], "fi": [0.0015, 39, "SEK"], "eu": [0.0015, 49, "SEK"], "us": [0.0015, 49, "SEK"]},
+        "Mellan": {"se": [0.00069, 69, "SEK"], "dk": [0.00069, 69, "SEK"], "no": [0.00069, 69, "SEK"], "fi": [0.00069, 69, "SEK"], "eu": [0.00089, 69, "SEK"], "us": [0.00089, 69, "SEK"]},
+        "Fast": {"se": [0, 99, "SEK"], "dk": [0, 99, "SEK"], "no": [0, 99, "SEK"], "fi": [0, 99, "SEK"], "eu": [0.00079, 99, "SEK"], "us": [0.00079, 99, "SEK"]}
+      },
+      "not": "Valutakonto (billigare växling) finns på ISK bara för Private Banking och Active Trading."
+    },
+    "ibkr": {
+      "namn": "Interactive Brokers",
+      "standardklass": "Fixed",
+      "vaxling": 0,
+      "vaxling_text": "Pengarna kan ligga kvar i dollar och euro på kontot. En växling kostar 0,002 %, minst 2 dollar, och görs sällan, så den räknas inte per affär.",
+      "fond": 0,
+      "klasser": {
+        "Fixed": {"se": [0.0005, 49, "SEK"], "dk": [0.0005, 49, "DKK"], "no": [0.0005, 49, "NOK"], "fi": [0.0005, 3, "EUR"], "eu": [0.0005, 3, "EUR"], "us": {"per_aktie": 0.005, "min": 1, "max_andel": 0.01, "valuta": "USD"}},
+        "Tiered": {"se": [0.0005, 49, "SEK"], "dk": [0.0005, 49, "DKK"], "no": [0.0005, 49, "NOK"], "fi": [0.0005, 3, "EUR"], "eu": [0.0005, 3, "EUR"], "us": {"per_aktie": 0.0045, "min": 0.35, "max_andel": 0.01, "valuta": "USD"}}
+      },
+      "not": "Fixed och Tiered väljs för hela kontot. Tiered i USA: 0,0035 dollar per aktie plus börs-, clearing- och regleringsavgifter, här räknat som 0,0045 dollar per aktie, minst 0,35 dollar. Utanför USA räknas Tiered som Fixed. Säljer du i USA tillkommer SEC-avgiften, 0,002 %. Dansk avgift antagen som norsk (0,05 %, minst 49)."
+    }
+  },
+  "skatt_kop": {
+    "text": "Frankrike tar 0,4 % skatt vid köp av större bolag, Italien 0,1 % och Spanien 0,2 %. Den är inte inräknad.",
+    "suffix": {
+      "PA": 0.004,
+      "MI": 0.001,
+      "MC": 0.002
+    }
+  }
+}
